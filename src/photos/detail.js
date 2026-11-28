@@ -64,10 +64,10 @@ export async function renderPhotosDetail(container, activity, opts) {
       </div>
     </div>
     <div class="cinema-controls" role="group" aria-label="Tour controls">
-      <button class="tl-btn" id="pd-cinema-prev" title="Previous">&larr;</button>
-      <button class="tl-btn" id="pd-cinema-pause" title="Pause tour">&#9646;&#9646;</button>
-      <button class="tl-btn" id="pd-cinema-next" title="Next">&rarr;</button>
-      <button class="tl-btn" id="pd-cinema-exit" title="Exit fullscreen">&times;</button>
+      <button type="button" class="tl-btn" id="pd-cinema-prev" title="Previous photo" aria-label="Previous photo">&larr;</button>
+      <button type="button" class="tl-btn" id="pd-cinema-pause" title="Pause tour" aria-label="Pause tour">&#9646;&#9646;</button>
+      <button type="button" class="tl-btn" id="pd-cinema-next" title="Next photo" aria-label="Next photo">&rarr;</button>
+      <button type="button" class="tl-btn" id="pd-cinema-exit" title="Exit tour" aria-label="Exit tour">&times;</button>
     </div>
 
     <div class="photos-detail-legend">
@@ -560,19 +560,19 @@ function toggleTour(container, entries, activity) {
   if (_tour && _tour.running) {
     pauseTour(container);
     if (playBtn) playBtn.innerHTML = '&#9654; Play';
-    if (cinemaPauseBtn) cinemaPauseBtn.innerHTML = '&#9654;';
+    if (cinemaPauseBtn) { cinemaPauseBtn.innerHTML = '&#9654;'; cinemaPauseBtn.setAttribute('aria-label', 'Resume tour'); cinemaPauseBtn.title = 'Resume tour'; }
     return;
   }
   if (_tour && !_tour.running) {
     resumeTour();
     if (playBtn) playBtn.innerHTML = '&#9646;&#9646; Pause';
-    if (cinemaPauseBtn) cinemaPauseBtn.innerHTML = '&#9646;&#9646;';
+    if (cinemaPauseBtn) { cinemaPauseBtn.innerHTML = '&#9646;&#9646;'; cinemaPauseBtn.setAttribute('aria-label', 'Pause tour'); cinemaPauseBtn.title = 'Pause tour'; }
     return;
   }
   if (!entries.length) return;
   startTour(container, entries, activity);
   if (playBtn) playBtn.innerHTML = '&#9646;&#9646; Pause';
-  if (cinemaPauseBtn) cinemaPauseBtn.innerHTML = '&#9646;&#9646;';
+  if (cinemaPauseBtn) { cinemaPauseBtn.innerHTML = '&#9646;&#9646;'; cinemaPauseBtn.setAttribute('aria-label', 'Pause tour'); cinemaPauseBtn.title = 'Pause tour'; }
 }
 
 function startTour(container, entries, activity) {
@@ -658,7 +658,7 @@ function tickTour(nowMs) {
     const playBtn = _tour.container.querySelector('#pd-play');
     if (playBtn) playBtn.innerHTML = '&#9654; Play';
     const cinemaPauseBtn = _tour.container.querySelector('#pd-cinema-pause');
-    if (cinemaPauseBtn) cinemaPauseBtn.innerHTML = '&#9654;';
+    if (cinemaPauseBtn) { cinemaPauseBtn.innerHTML = '&#9654;'; cinemaPauseBtn.setAttribute('aria-label', 'Resume tour'); cinemaPauseBtn.title = 'Resume tour'; }
     return;
   }
   renderTourFrame(nowMs);

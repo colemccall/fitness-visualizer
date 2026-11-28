@@ -8,6 +8,7 @@
  * same data as big-numeral tiles. Content is shared, the CSS differs per mode.
  */
 
+import { drawActivityCard, shareCanvas, activityFilename } from '../components/share-card.js';
 import { state, byId, filtered, scoped } from '../core/state.js';
 import { getMode } from '../core/modes.js';
 import { navigate, hrefFor } from '../core/router.js';
@@ -200,6 +201,7 @@ export async function renderActivity(id) {
     <nav class="act-nav" aria-label="Activity navigation">
       <a class="back-link" href="${hrefFor(modeId === 'strava' ? 'feed' : 'feed')}">${icon('back', { size: 18 })}<span>${modeId === 'apple' ? 'Workouts' : 'Feed'}</span></a>
       <span class="act-nav-pager">
+        <button type="button" class="icon-btn" id="act-share" aria-label="Share as image" title="Share as image">${icon('share')}</button>
         ${prev ? `<a class="icon-btn" href="${hrefFor('activity', prev.id)}" aria-label="Older: ${escapeHtml(prev.name)}" title="Older activity">${icon('back')}</a>` : ''}
         ${next ? `<a class="icon-btn" href="${hrefFor('activity', next.id)}" aria-label="Newer: ${escapeHtml(next.name)}" title="Newer activity">${icon('chevron')}</a>` : ''}
       </span>
@@ -248,6 +250,11 @@ export async function renderActivity(id) {
 
   root.querySelector('#act-title')?.focus({ preventScroll: true });
   root.querySelector('#act-photos')?.addEventListener('click', () => handlers.openPhotos(a));
+  root.querySelector('#act-share')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget; btn.disabled = true;
+    try { await shareCanvas(await drawActivityCard(a), activityFilename(a)); }
+    finally { btn.disabled = false; }
+  });
 
   if (!a.has_route) return;
   await ensureRoute(a);

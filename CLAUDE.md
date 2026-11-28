@@ -40,10 +40,29 @@ minutes to show up — or need a hard reload. Confirm what is actually live by f
 - [ ] Physical iPhone: real Files-app upload, Safari memory on a large Apple ZIP.
 - [ ] Web Worker for parsing — only if a real export is measured to freeze. FIT decode of all 375
       routes takes ~12s on the main thread (chunked with yields; single routes are tens of ms).
-- [ ] Share card (html2canvas PNG); Phase 2 ideas in docs/ROADMAP.md.
+- [x] Share card: `src/components/share-card.js` draws a 1080×1350 PNG on a canvas (activity or year); share sheet, else download.
+- [x] Cinema tour audited at 390/375px (smoke test): controls 40px (44px coarse), aria-labels, clear of the notch.
 - [ ] Awards titles are miles-based English strings from `src/analysis/health/awards.js`; progress text honours units.
 
 No auth. Data is stored only in this browser (IndexedDB), never sent anywhere.
+
+## Beta flag (unpublished features)
+
+**Plan** and the legacy **Stats** view (`charts`) are hidden in the published app. `src/core/beta.js`: `?beta=1` turns
+beta on and remembers it (localStorage `fitness-beta`), `?beta=0` turns it off; once on, the menu shows a toggle. Nav
+entries carry `beta: true` in `src/core/modes.js`, and everything reads the nav through `navFor(mode)`. `resolveView()` in `app.js`
+sends a beta view's deep link to the landing page (Stats → Profile). Hybrid nav without beta: Today, Feed, Map, Profile, Photos.
+Code, the plan store and Apple health parsing stay as they are, so beta users keep their data. To publish a feature, drop its `beta: true`.
+
+## Upload: file type comes from content
+
+`src/parsers/sniff.js sniffKind()` reads the first bytes (ZIP magic `PK`, `<?xml`/`<gpx`, CSV) and both parsers use it. The extension
+is only a fallback. **Why:** iOS can hand over a file without its `.zip` extension (Share sheet / AirDrop / cloud apps). The parsers
+used to choose by name, so they found nothing and reported "no activities found" even though the laptop loaded the same ZIP.
+Parsers now **throw** a specific error (missing export.xml / activities.csv lists the ZIP's first entries). `setUploadError` shows a
+"Copy details" button (message + user agent) so a phone user can paste back what went wrong. `findExportXml()` takes the basename
+`export.xml` under any folder name, else the largest non-CDA `.xml`.
+Verified: real `export-2.zip` renamed to `export` loads in iPhone emulation (7s). **Still unverified on a physical iPhone.**
 
 ## Sources
 

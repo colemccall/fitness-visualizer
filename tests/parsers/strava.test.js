@@ -122,15 +122,8 @@ test('ZIP: .gpx and .gpx.gz routes load; an undecodable .fit.gz gets a loader re
   assert.equal(acts[4]._gpxLoader, undefined);
 });
 
-test('ZIP without activities.csv returns an empty list', async () => {
-  const warn = console.warn;
-  console.warn = () => {};
-  try {
-    const zip = await makeZip({ 'readme.txt': 'hi' });
-    assert.deepEqual(await parse(zip), []);
-  } finally {
-    console.warn = warn;
-  }
+test('ZIP without activities.csv throws an error that names what is inside', async () => {
+  await assert.rejects(parse(await makeZip({ 'readme.txt': 'hi' })), /no activities\.csv.*readme\.txt/);
 });
 
 test('standalone .gpx upload becomes one activity with sensor averages', async () => {

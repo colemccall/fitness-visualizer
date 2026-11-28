@@ -66,7 +66,8 @@ ${Array.from({ length: 14 }, (_, i) => ` <ActivitySummary dateComponents="2026-0
 </HealthData>`;
 const appleZip = await makeZip({ 'apple_health_export/export.xml': apple }, 'apple.zip');
 writeFileSync(join(dir, 'strava.zip'), stravaZip);
-writeFileSync(join(dir, 'apple.zip'), appleZip);
+// No extension, the way iOS can hand over a file from the Share sheet: the type must come from the content.
+writeFileSync(join(dir, 'export'), appleZip);
 
 // ── Photos: JPEGs rendered by the browser, EXIF spliced in here ─────────────────
 const photoSpecs = [
@@ -97,6 +98,8 @@ const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
 await page.route(/arcgisonline|tile\.openstreetmap/, r => r.abort());
+// Desktop Chrome has a share sheet that would wait for a human; test the download fallback instead.
+await page.addInitScript(() => { try { delete Navigator.prototype.canShare; } catch {} navigator.canShare = undefined; });
 const url = `http://127.0.0.1:${port}/`;
 
 // Render a JPEG in the browser, then add EXIF to a copy per photo.
@@ -124,7 +127,7 @@ try {
   await page.waitForSelector('#upload-screen', { state: 'visible' });
 
   await page.setInputFiles('#file-strava', join(dir, 'strava.zip'));
-  await page.setInputFiles('#file-apple', join(dir, 'apple.zip'));
+  await page.setInputFiles('#file-apple', join(dir, 'export'));
   await page.setInputFiles('#file-photos', photoSpecs.map(p => join(photoDir, p.name)));
   await page.click('#btn-go');
   await page.waitForSelector('#app-nav.visible', { timeout: 30000 });
@@ -132,7 +135,26 @@ try {
 
   check(await page.evaluate(() => document.body.dataset.mode) === 'hybrid', 'defaults to hybrid mode');
   const tabs = await page.$$eval('#nav-tabs .nav-tab', els => els.map(e => e.dataset.view));
-  check(['today', 'feed', 'map', 'plan', 'charts', 'photos'].every(v => tabs.includes(v)), `hybrid nav: ${tabs.join(', ')}`);
+  check(['today', 'feed', 'map', 'profile', 'photos'].every(v => tabs.includes(v)) && !tabs.includes('plan') && !tabs.includes('charts'),
+    `hybrid nav without beta has no Plan/Stats: ${tabs.join(', ')}`);
+  check(true, 'Apple ZIP uploaded without a .zip extension still loads');
+  await page.evaluate(() => { location.hash = '#/plan'; });
+  await page.waitForTimeout(400);
+  check(!/#\/plan/.test(page.url()) && await page.$('#view-plan.active') === null, 'a #/plan link without beta lands elsewhere');
+
+  // Share card: the activity image is generated (share sheet stubbed out above, so it downloads)
+  await page.evaluate(() => { location.hash = '#/activity/strava-1000'; });
+  await page.waitForSelector('#act-share');
+  const dl = page.waitForEvent('download', { timeout: 10000 });
+  await page.click('#act-share');
+  const file = await dl;
+  check(/\.png$/.test(file.suggestedFilename()), `activity share card downloads a PNG (${file.suggestedFilename()})`);
+  await page.evaluate(() => { location.hash = '#/profile'; });
+  await page.waitForSelector('#profile-share');
+  const dl2 = page.waitForEvent('download', { timeout: 10000 });
+  await page.click('#profile-share');
+  check(/^my-year-2026\.png$/.test((await dl2).suggestedFilename()), 'year share card downloads my-year-2026.png');
+
 
   // The Apple run merges into the Strava run: 6 + yoga = 7 visible workouts
   await page.click('#nav-tabs [data-view="feed"]');
@@ -159,6 +181,27 @@ try {
   await page.click('#photos-screen-body button:has-text("Play")');
   await page.waitForTimeout(1500);
   check(errors.length === 0, 'cinema tour starts without errors');
+  // Cinema tour on a phone: nothing wider than the screen, controls on screen and big enough to tap
+  for (const [w, h] of [[390, 844], [375, 667]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(500);
+    const audit = await page.evaluate(() => {
+      const vw = innerWidth, vh = innerHeight;
+      const wide = [...document.querySelectorAll('body *')].filter(e => {
+        const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+        return r.width && cs.visibility !== 'hidden' && cs.display !== 'none' && r.right > vw + 1 && !e.closest('.leaflet-pane, .leaflet-control-container');
+      }).slice(0, 5).map(e => `${e.tagName.toLowerCase()}#${e.id}.${[...e.classList].join('.')} right=${Math.round(e.getBoundingClientRect().right)}`);
+      const cinema = document.body.classList.contains('cinema-tour') ? document.querySelector('.cinema-controls') : null;
+      const btns = cinema ? [...cinema.querySelectorAll('button')].filter(b => b.offsetParent) : [];
+      const off = btns.filter(b => { const r = b.getBoundingClientRect(); return r.bottom > vh + 1 || r.right > vw + 1 || r.left < -1 || r.top < -1; }).map(b => b.getAttribute('aria-label') || b.textContent.trim());
+      const small = btns.filter(b => { const r = b.getBoundingClientRect(); return r.width < 40 || r.height < 40; }).map(b => `${b.getAttribute('aria-label') || b.textContent.trim()} ${Math.round(b.getBoundingClientRect().width)}x${Math.round(b.getBoundingClientRect().height)}`);
+      return { over: document.documentElement.scrollWidth - vw, wide, off, small, found: !!cinema, n: btns.length };
+    });
+    check(audit.found && audit.over <= 0 && !audit.wide.length, `cinema tour fits ${w}px wide (${JSON.stringify(audit.wide)})`);
+    check(!audit.off.length, `cinema controls are all on screen at ${w}x${h} (${audit.n} buttons; off: ${JSON.stringify(audit.off)})`);
+    check(!audit.small.length, `cinema controls are at least 40px at ${w}px (${JSON.stringify(audit.small)})`);
+  }
+  await page.setViewportSize({ width: 1280, height: 860 });
   await page.keyboard.press('Escape');
   await page.evaluate(() => { location.hash = '#/feed'; });
   await page.waitForSelector('#view-feed.active .feed-card');
@@ -175,6 +218,13 @@ try {
   await page.click('[data-range="year"]');
   check(await page.$$eval('.rings-year .ring-day', e => e.length) === 12, 'year view shows all 12 months');
   await page.click('[data-range="day"]');
+
+  // Beta features: ?beta=1 turns Plan and Stats on (and is remembered)
+  await page.goto(`${url.split(/[?#]/)[0]}?beta=1#/today`);
+  await page.waitForSelector('#app-nav.visible', { timeout: 15000 });
+  const betaTabs = await page.$$eval('#nav-tabs .nav-tab', els => els.map(e => e.dataset.view));
+  check(betaTabs.includes('plan') && betaTabs.includes('charts'), `?beta=1 shows Plan and Stats: ${betaTabs.join(', ')}`);
+  check(await page.$eval('#btn-beta', b => !b.hidden && b.getAttribute('aria-pressed') === 'true'), 'menu shows the beta toggle, on');
 
   // Feed: a filter set elsewhere is visible and clearable from the Feed
   await page.evaluate(() => { location.hash = '#/charts'; });

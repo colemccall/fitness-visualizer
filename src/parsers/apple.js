@@ -24,6 +24,7 @@
  * with the real Strava CSV row.
  */
 
+import { sniffKind, describeFile } from './sniff.js';
 import { loadGpxEntry } from './gpx.js';
 import { createActivity, humanize } from './model.js';
 
@@ -257,6 +258,19 @@ function createScanner(onWorkout, onSummary, { onRecord, onMe } = {}) {
       carry = text.slice(Math.max(pos, text.length - TAIL));
     },
   };
+}
+
+/**
+ * The main export.xml. Apple names it apple_health_export/export.xml (the
+ * folder is localized on some phones), next to export_cda.xml, which has no
+ * workouts. Prefer a basename of exactly export.xml, else the largest other .xml.
+ */
+export function findExportXml(zip) {
+  const files = Object.values(zip.files).filter(f => !f.dir && /\.xml$/i.test(f.name) && !/cda/i.test(f.name.split('/').pop()));
+  const exact = files.find(f => f.name.split('/').pop().toLowerCase() === 'export.xml');
+  if (exact) return exact;
+  const size = (f) => f._data?.uncompressedSize || 0;
+  return files.filter(f => !f.name.includes('workout-routes/')).sort((a, b) => size(b) - size(a))[0] || null;
 }
 
 /**
@@ -537,25 +551,22 @@ export async function parseAppleExport(file, onProgress = () => {}) {
 
   onProgress(5, 'Reading Apple Health export…');
 
-  const lowerName = file.name.toLowerCase();
+  const kind = await sniffKind(file);
   let zip = null;
   let extracted = null;
 
   // ── Case 1: ZIP archive ───────────────────────────────────────────────────
-  if (lowerName.endsWith('.zip')) {
-    zip = await JSZip.loadAsync(file);
+  if (kind === 'zip') {
+    try {
+      zip = await JSZip.loadAsync(file);
+    } catch (e) {
+      throw new Error(`could not open the ZIP (${describeFile(file, kind)}): ${e.message}`);
+    }
 
-    // Find the main export.xml — exclude the CDA variant which has no Workout elements
-    const xmlEntry = Object.values(zip.files).find(f =>
-      !f.dir &&
-      f.name.toLowerCase().endsWith('export.xml') &&
-      !f.name.toLowerCase().includes('cda')
-    );
-
+    const xmlEntry = findExportXml(zip);
     if (!xmlEntry) {
-      console.warn('Apple Health ZIP: no export.xml found');
-      onProgress(100, 'No export.xml found in ZIP');
-      return { activities, summaries, health: emptyHealth() };
+      const names = Object.values(zip.files).filter(f => !f.dir).slice(0, 5).map(f => f.name).join(', ');
+      throw new Error(`no export.xml in this ZIP (${describeFile(file, kind)}; it contains: ${names || 'nothing'}). Is it the Apple Health export?`);
     }
 
     onProgress(15, 'Streaming export.xml…');
@@ -567,7 +578,7 @@ export async function parseAppleExport(file, onProgress = () => {}) {
   }
 
   // ── Case 2: Plain XML file ────────────────────────────────────────────────
-  else if (lowerName.endsWith('.xml')) {
+  else if (kind === 'xml') {
     onProgress(15, 'Streaming XML…');
     const totalSize = file.size || file.length || 0;
     extracted = await streamPlainXml(file, (bytes, found) => {
@@ -577,8 +588,7 @@ export async function parseAppleExport(file, onProgress = () => {}) {
   }
 
   if (!extracted) {
-    onProgress(100, 'Unsupported Apple Health file');
-    return { activities, summaries, health: emptyHealth() };
+    throw new Error(`not a ZIP or XML file (${describeFile(file, kind)}). Choose export.zip from the Health app.`);
   }
 
   const { workouts: workoutStrings, summaries: summaryTags } = extracted;
@@ -597,6 +607,7 @@ export async function parseAppleExport(file, onProgress = () => {}) {
 
   for (let i = 0; i < workoutStrings.length; i++) {
     const activity = parseWorkoutXml(workoutStrings[i], i);
+    workoutStrings[i] = null;   // free as we go: matters under iOS Safari's per-tab memory cap
     if (!activity) continue;
 
     if (routesByBase && activity._rawGpxPath) {

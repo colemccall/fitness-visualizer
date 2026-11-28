@@ -16,6 +16,7 @@
  * Output conforms to the normalized Activity model (see parsers/model.js).
  */
 
+import { sniffKind, describeFile } from './sniff.js';
 import { parseGPX, computeDistance, computeElevationGain, readText, loadGpxEntry, gunzipToBytes } from './gpx.js';
 import { parseFit } from './fit.js';
 import { createActivity, humanize } from './model.js';
@@ -202,10 +203,10 @@ export async function parse(file, onProgress = () => {}) {
 
   onProgress(5, 'Reading Strava export…');
 
-  const lowerName = file.name.toLowerCase();
+  const kind = await sniffKind(file);
 
   // ── Case 1: ZIP archive ───────────────────────────────────────────────────
-  if (lowerName.endsWith('.zip')) {
+  if (kind === 'zip') {
     const zip = await JSZip.loadAsync(file);
 
     // Find activities.csv inside the zip
@@ -214,9 +215,8 @@ export async function parse(file, onProgress = () => {}) {
     );
 
     if (!csvEntry) {
-      console.warn('Strava ZIP: no activities.csv found');
-      onProgress(100, 'No activities.csv found in ZIP');
-      return activities;
+      const names = Object.values(zip.files).filter(f => !f.dir).slice(0, 5).map(f => f.name).join(', ');
+      throw new Error(`no activities.csv in this ZIP (${describeFile(file, kind)}; it contains: ${names || 'nothing'}). Is it a Strava export?`);
     }
 
     onProgress(15, 'Parsing activities.csv…');
@@ -262,7 +262,7 @@ export async function parse(file, onProgress = () => {}) {
   }
 
   // ── Case 2: Plain CSV file ────────────────────────────────────────────────
-  else if (lowerName.endsWith('.csv')) {
+  else if (kind === 'csv') {
     const csvText = await readText(file);
     const records = parseCSV(csvText);
 
@@ -273,7 +273,7 @@ export async function parse(file, onProgress = () => {}) {
   }
 
   // ── Case 3: Standalone GPX file ───────────────────────────────────────────
-  else if (lowerName.endsWith('.gpx')) {
+  else if (kind === 'gpx') {
     const gpxText = await readText(file);
     const points = parseGPX(gpxText);
 
@@ -282,6 +282,8 @@ export async function parse(file, onProgress = () => {}) {
       activities.push(activity);
     }
   }
+
+  else throw new Error(`not a ZIP, CSV or GPX file (${describeFile(file, kind)})`);
 
   onProgress(100, `Loaded ${activities.length} Strava activities`);
   return activities;

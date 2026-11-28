@@ -15,10 +15,11 @@ import { state, on, emit, scoped, mergedCount, setFilters } from './core/state.j
 import { parseQuery, formatQuery } from './core/lib/query.js';
 import { installDrillHandlers } from './core/drill.js';
 import {
-  MODES, MODE_IDS, getMode, setMode, restoreMode, modeAvailable, viewAllowed,
+  MODES, MODE_IDS, getMode, setMode, restoreMode, modeAvailable, viewAllowed, navFor,
 } from './core/modes.js';
 import { startRouter, navigate, hrefFor, parseHash, replaceQuery } from './core/router.js';
 import { safeStorage } from './core/lib/util.js';
+import { initBeta, isBeta, setBeta, betaHidden } from './core/beta.js';
 import { getUnits, setUnits } from './core/lib/format.js';
 import {
   syncNavHeight, showToast, openModal, anyModalOpen,
@@ -75,7 +76,7 @@ const dirty = new Set(Object.keys(renderers));
 
 /** Nav tab that should look active for a view (sub-views light up their parent). */
 function navTabFor(view) {
-  const nav = getMode().nav.map(n => n.view);
+  const nav = navFor().map(n => n.view);
   if (view === 'activity' || view === 'explore') return 'feed';
   if (nav.includes(view)) return view;
   if (view === 'charts' && nav.includes('profile')) return 'profile';
@@ -85,6 +86,7 @@ function navTabFor(view) {
 
 function resolveView(view) {
   if (!KNOWN_VIEWS.has(view)) return getMode().landing;
+  if (betaHidden(view)) return view === 'charts' && navFor().some(n => n.view === 'profile') ? 'profile' : getMode().landing;
   // A view the current mode has no tab for is still reachable by link; only
   // views with nothing to show for this data fall back to the landing view.
   if (view === 'today' && !state.summaries.length && getMode().id === 'strava') return getMode().landing;
@@ -169,7 +171,7 @@ function buildChrome() {
   document.getElementById('app-nav').classList.add('visible');
 
   // Tabs (links, so they work with middle-click and keyboard)
-  document.getElementById('nav-tabs').innerHTML = mode.nav.map(n => `
+  document.getElementById('nav-tabs').innerHTML = navFor(mode).map(n => `
     <a class="nav-tab" data-view="${n.view}" href="${hrefFor(n.view)}" ${n.view === 'photos' ? 'id="nav-tab-photos"' : ''}>
       ${icon(VIEW_ICON[n.view] || 'feed')}<span>${n.label}</span>${n.view === 'photos' ? '<span class="nav-badge" id="nav-photos-badge" hidden></span>' : ''}
     </a>`).join('');
@@ -198,7 +200,7 @@ function wireChrome() {
     setMode(b.dataset.mode, state.has);
     const m = getMode();
     // If the current view doesn't exist in the new mode, land somewhere sensible.
-    if (!viewAllowed(currentView, m) && currentView !== 'charts') navigate(m.landing, null, { replace: true });
+    if (!viewAllowed(currentView, m) && (currentView !== 'charts' || betaHidden('charts'))) navigate(m.landing, null, { replace: true });
     emit('mode');
   });
 
@@ -222,6 +224,25 @@ function wireChrome() {
   syncUnitButtons();
 
   document.getElementById('btn-open-upload').addEventListener('click', () => { setMenu(false); openUpload(); });
+
+  // Beta features: the toggle only exists for someone who opted in with ?beta=1.
+  const betaBtn = document.getElementById('btn-beta');
+  const syncBeta = () => {
+    betaBtn.hidden = !isBeta() && !betaBtn.dataset.seen;
+    betaBtn.setAttribute('aria-pressed', String(isBeta()));
+    betaBtn.innerHTML = `${icon('plan', { size: 18 })}<span>Beta features: ${isBeta() ? 'on' : 'off'}</span>`;
+  };
+  if (isBeta()) betaBtn.dataset.seen = '1';
+  syncBeta();
+  betaBtn.addEventListener('click', () => {
+    setBeta(!isBeta());
+    syncBeta();
+    if (state.activities.length || state.summaries.length) {
+      buildChrome();
+      if (!viewAllowed(currentView) && currentView !== 'activity' && currentView !== 'explore' && betaHidden(currentView)) navigate(getMode().landing, null, { replace: true });
+      emit('mode');
+    }
+  });
 
   // Two-step delete: first click arms it, second confirms.
   const del = document.getElementById('btn-delete-data');
@@ -374,6 +395,7 @@ async function showPhotosDetail(activity) {
 document.addEventListener('DOMContentLoaded', async () => {
   // Theme: light unless the user chose dark.
   state.dark = safeStorage.get('fitness-theme') === 'dark';
+  initBeta();
 
   wireChrome();
   applyTheme();

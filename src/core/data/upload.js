@@ -10,6 +10,7 @@ import { parseAppleExport } from '../../parsers/apple.js';
 import { parse as parsePhotos } from '../../parsers/photos.js';
 import { matchPhotosToActivities } from '../../photos/matcher.js';
 import { mergeDuplicates } from './dedup.js';
+import { sniffKind, describeFile } from '../../parsers/sniff.js';
 import { state, emit } from '../state.js';
 import { detectSources } from '../modes.js';
 import { escapeHtml } from '../lib/util.js';
@@ -124,8 +125,10 @@ export async function parseStaged() {
     let fresh = [];
     let summaries = null;
     let health = null;
+    const kinds = [];
     try {
       for (const file of staged[source]) {
+        kinds.push(describeFile(file, await sniffKind(file).catch(() => '?')));
         if (source === 'apple') {
           const out = await parseAppleExport(file, onProgress);
           fresh = fresh.concat(out.activities);
@@ -137,12 +140,15 @@ export async function parseStaged() {
       }
     } catch (err) {
       console.error(`Error parsing ${source}:`, err);
-      errors.push(`${source}: ${err.message}`);
+      // A RangeError / out-of-memory here on a phone is the browser's limit, not a bad file.
+      const hint = /memory|allocation|RangeError|Array buffer/i.test(`${err.name} ${err.message}`)
+        ? ' The browser ran out of memory; try a computer, or close other tabs and retry.' : '';
+      errors.push(`${source}: ${err.message || err}${hint}`);
       continue;
     }
 
     if (!fresh.length && !(summaries && summaries.length)) {
-      errors.push(`${source}: no activities found in ${staged[source].map(f => f.name).join(', ')}. Is this the right export?`);
+      errors.push(`${source}: no workouts or activity summaries found in ${kinds.join('; ')}. Is this the right export?`);
       continue;
     }
 

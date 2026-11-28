@@ -24,6 +24,8 @@ a { color: var(--accent); }
 }
 .view-head { margin-bottom: var(--sp-5); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--sp-4); }
 .view-head .view-sub { flex: 1 1 100%; margin: 0; }
+.view-head-row { flex: 1 1 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+.view-head-row .bs-btn { display: inline-flex; align-items: center; gap: 6px; }
 .view-eyebrow { flex: 1 1 100%; margin: 0; font-size: 13px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
 .view-title {
   margin: 0; font-family: var(--font-display); font-weight: var(--display-weight);
@@ -393,6 +395,9 @@ body.app-fitness .bs-upload-zone.loaded .upload-choose-btn { background: var(--r
 .bs-upload-name { color: var(--text); }
 #upload-error { margin-top: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); background: var(--wrong-bg); border: 1px solid var(--wrong-bd); color: var(--text); font-size: 13px; white-space: pre-line; }
 #upload-error[hidden] { display: none; }
+.upload-error-copy { margin-top: var(--sp-2); min-height: 32px; padding: 0 var(--sp-3); border-radius: var(--radius-md); border: 1px solid var(--wrong-bd); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+#upload-error > div { overflow-wrap: anywhere; }
+@media (pointer: coarse) { .upload-error-copy { min-height: 44px; } }
 .go-btn.ready, .go-btn:not(:disabled) { background: var(--accent); color: var(--on-accent); }
 body.modal-open { overflow: hidden; }
 

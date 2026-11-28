@@ -45,8 +45,26 @@ export function hideProgress() {
 export function setUploadError(message) {
   const el = document.getElementById('upload-error');
   if (!el) return;
-  el.textContent = message || '';
+  el.replaceChildren();
   el.hidden = !message;
+  if (!message) return;
+  const text = document.createElement('div');
+  text.textContent = message;
+  // A copyable report: the browser line matters (iOS Safari vs desktop), and
+  // nothing in it is personal beyond the file name the user chose.
+  const details = `${message}
+
+Browser: ${navigator.userAgent}
+Memory hint: ${navigator.deviceMemory ?? 'n/a'} GB`;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'upload-error-copy';
+  btn.textContent = 'Copy details';
+  btn.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(details); btn.textContent = 'Copied'; }
+    catch { text.textContent = details; btn.textContent = 'Select the text above to copy'; }
+  });
+  el.append(text, btn);
 }
 
 // ── Modal focus handling ─────────────────────────────────────────────────────

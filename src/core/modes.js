@@ -12,6 +12,7 @@
  */
 
 import { safeStorage } from './lib/util.js';
+import { isBeta } from './beta.js';
 
 export const MODES = {
   hybrid: {
@@ -23,8 +24,9 @@ export const MODES = {
       { view: 'today',   label: 'Today' },
       { view: 'feed',    label: 'Feed' },
       { view: 'map',     label: 'Map' },
-      { view: 'plan',    label: 'Plan' },
-      { view: 'charts',  label: 'Stats' },
+      { view: 'profile', label: 'Profile' },
+      { view: 'plan',    label: 'Plan',  beta: true },
+      { view: 'charts',  label: 'Stats', beta: true },
       { view: 'photos',  label: 'Photos' },
     ],
     source: null,
@@ -37,7 +39,7 @@ export const MODES = {
     nav: [
       { view: 'today',   label: 'Summary' },
       { view: 'feed',    label: 'Workouts' },
-      { view: 'plan',    label: 'Plan' },
+      { view: 'plan',    label: 'Plan',  beta: true },
       { view: 'awards',  label: 'Awards' },
       { view: 'map',     label: 'Map' },
       { view: 'photos',  label: 'Photos' },
@@ -53,7 +55,7 @@ export const MODES = {
       { view: 'feed',    label: 'Feed' },
       { view: 'map',     label: 'Map' },
       { view: 'profile', label: 'Profile' },
-      { view: 'plan',    label: 'Plan' },
+      { view: 'plan',    label: 'Plan',  beta: true },
       { view: 'photos',  label: 'Photos' },
     ],
     source: 'strava',
@@ -108,7 +110,13 @@ export function inScope(activity, mode = getMode()) {
   return (activity.sources || [activity.source]).includes(mode.source);
 }
 
+/** The nav entries to show: beta entries only when beta features are on. */
+export function navFor(mode = getMode()) {
+  const beta = isBeta();
+  return mode.nav.filter(n => beta || !n.beta);
+}
+
 /** Is a view part of this mode's nav (or a deep-linkable sub-view)? */
 export function viewAllowed(view, mode = getMode()) {
-  return view === 'activity' || mode.nav.some(n => n.view === view);
+  return view === 'activity' || navFor(mode).some(n => n.view === view);
 }

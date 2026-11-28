@@ -140,15 +140,26 @@ test('parse / parseApple return activities only (compat wrappers)', async () => 
   assert.equal((await parseApple(zip)).length, 1);
 });
 
-test('ZIP with no export.xml returns empty results', async () => {
-  const warn = console.warn;
-  console.warn = () => {};
-  try {
-    const r = await parseAppleExport(await makeZip({ 'x.txt': 'hi' }));
-    assert.deepEqual(r, { activities: [], summaries: [], health: { me: null, basal_by_day: {}, dietary_by_day: {}, weights: [], height_cm: null } });
-  } finally {
-    console.warn = warn;
-  }
+test('ZIP with no export.xml throws an error that names what is inside', async () => {
+  await assert.rejects(parseAppleExport(await makeZip({ 'x.txt': 'hi' })), /no export\.xml.*x\.txt/);
+});
+
+test('a ZIP without a .zip extension (as iOS can hand it over) still parses', async () => {
+  const zip = await makeZip({ 'apple_health_export/export.xml': exportXml([RUN, YOGA]) }, 'export');
+  const r = await parseAppleExport(zip);
+  assert.equal(r.activities.length, 2);
+});
+
+test('export.xml under a localized folder name is found; export_cda.xml is not used', async () => {
+  const zip = await makeZip({
+    'apple_health_export/export_cda.xml': '<?xml version="1.0"?><ClinicalDocument/>',
+    'exportación_de_salud/export.xml': exportXml([RUN]),
+  });
+  assert.equal((await parseAppleExport(zip)).activities.length, 1);
+});
+
+test('a file that is neither ZIP nor XML throws', async () => {
+  await assert.rejects(parseAppleExport(namedBuffer('hello', 'notes')), /not a ZIP or XML/);
 });
 
 const PAUSED = `<Workout workoutActivityType="HKWorkoutActivityTypeHiking" duration="46" durationUnit="min" sourceName="Test Watch" startDate="2026-04-25 10:00:00 -0400" endDate="2026-04-25 11:16:00 -0400">

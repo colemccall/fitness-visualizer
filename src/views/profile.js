@@ -5,6 +5,10 @@
  * year summary at the top of Stats.)
  */
 
+import { drawYearCard, shareCanvas } from '../components/share-card.js';
+import { yearCardData } from '../analysis/activity/share.js';
+import { icon } from '../components/icons.js';
+import { betaHidden } from '../core/beta.js';
 import { scoped } from '../core/state.js';
 import { escapeHtml } from '../core/lib/util.js';
 import { formatDuration, formatDate } from '../core/lib/format.js';
@@ -36,7 +40,8 @@ export function renderProfile() {
   root.innerHTML = `
   <div class="view-shell profile-shell">
     <header class="view-head">
-      <h1 class="view-title">Profile</h1>
+      <div class="view-head-row"><h1 class="view-title">Profile</h1>
+        <button type="button" class="bs-btn bs-btn-secondary" id="profile-share">${icon('share', { size: 18 })}<span>Share year</span></button></div>
       <p class="view-sub">Your training, year by year</p>
     </header>
     <div id="profile-year"></div>
@@ -48,13 +53,20 @@ export function renderProfile() {
       <h2 id="tc-h" class="act-card-title">Trophy case</h2>
       <div id="profile-awards">${awardsGridHtml(currentAwards(), { onlyEarned: true })}</div>
     </section>
-    <p class="profile-link"><a href="${hrefFor('charts')}">Detailed statistics &amp; charts &rarr;</a></p>
+    ${betaHidden('charts') ? '' : `<p class="profile-link"><a href="${hrefFor('charts')}">Detailed statistics &amp; charts &rarr;</a></p>`}
   </div>`;
 
   const draw = () => renderYearSummary(root.querySelector('#profile-year'), scoped(), {
     year, onYear: (y) => { year = y; draw(); },
   });
   draw();
+  root.querySelector('#profile-share').addEventListener('click', async (e) => {
+    const btn = e.currentTarget; btn.disabled = true;
+    try {
+      const c = await drawYearCard(scoped(), year);
+      if (c) await shareCanvas(c, `my-year-${yearCardData(scoped(), year)?.year ?? 'training'}.png`);
+    } finally { btn.disabled = false; }
+  });
 
   loadEfforts(() => {
     const pb = root.querySelector('#profile-pb');
