@@ -14,6 +14,7 @@ import { projectRoute } from '../analysis/activity/share.js';
 import { trimEnds } from '../analysis/wrapped/adapter.js';
 import { summaryLines, SPORT_LABEL } from '../analysis/wrapped/copy.js';
 import { typeColor as baseColor } from '../design-system/activity-colors.js';
+import { fitProjection } from './wrapped-basemap.js';
 
 export const W = 1080, H = 1920;
 const PAD = 84;
@@ -27,7 +28,7 @@ const BAND = { x: PAD, y: 1420, w: W - 2 * PAD, h: 360 };
 
 const TITLES = {
   intro: 'Your year', distance: 'Distance', time: 'Time', topSports: 'Top sports', topPlaces: 'Top places', map: 'Home turf',
-  topRoutes: 'On repeat', topTimes: 'Top times', habits: 'Habits', months: 'Your month', bigDays: 'Biggest day', bests: 'Personal bests',
+  topRoutes: 'On repeat', routines: 'Routines', topTimes: 'Top times', habits: 'Habits', months: 'Your month', bigDays: 'Biggest day', bests: 'Personal bests',
   peaks: 'Climbing', yoy: 'Year over year', progress: 'Progress', persona: 'Persona', summary: 'Your Wrapped',
 };
 export const titleFor = key => (key.startsWith('dive-') ? `${SPORT_LABEL[key.slice(5)] || 'Sport'}` : TITLES[key] || '');
@@ -118,24 +119,25 @@ function list(g, card, t, ctx) {
   g.font = `700 120px ${COND}`; g.fillText(l1, PAD, 350);
   const s2 = fitFont(g, l2, COND, 700, 230, W - 2 * PAD);
   g.font = `700 ${s2}px ${COND}`; g.fillText(l2, PAD - 4, 350 + s2 * 0.86);
-  const items = card.items.slice(0, 5), top = 640, rowH = 196;
+  const items = card.items.slice(0, 10), compact = items.length > 5, top = compact ? 610 : 640, rowH = compact ? 106 : 196;
+  const F = compact ? { rank: 76, rankY: 78, name: 44, nameY: 44, det: 28, detY: 84, gap: 84, glyph: 84 } : { rank: 150, rankY: 140, name: 64, nameY: 74, det: 38, detY: 130, gap: 120, glyph: 140 };
   items.forEach((it, i) => {
-    const p = ease(t * 1.6 - i * 0.12), y = top + i * rowH, x = PAD + (1 - p) * 140;
+    const p = ease(t * 1.6 - i * (compact ? 0.07 : 0.12)), y = top + i * rowH, x = PAD + (1 - p) * 140;
     if (p <= 0) return;
     g.globalAlpha = p;
     const first = i === 0;
-    if (first) { g.fillStyle = card.fg; roundRect(g, x - 24, y - 18, W - 2 * PAD + 48, rowH - 14, 28); g.fill(); }
-    else if (it.share) { g.fillStyle = card.fg; g.globalAlpha = p * 0.12; roundRect(g, x - 24, y - 18, (W - 2 * PAD + 48) * Math.max(0.12, it.share) * p, rowH - 14, 28); g.fill(); g.globalAlpha = p; }
+    if (first) { g.fillStyle = card.fg; roundRect(g, x - 24, y - (compact ? 8 : 18), W - 2 * PAD + 48, rowH - (compact ? 8 : 14), compact ? 20 : 28); g.fill(); }
+    else if (it.share) { g.fillStyle = card.fg; g.globalAlpha = p * 0.12; roundRect(g, x - 24, y - (compact ? 8 : 18), (W - 2 * PAD + 48) * Math.max(0.12, it.share) * p, rowH - (compact ? 8 : 14), compact ? 20 : 28); g.fill(); g.globalAlpha = p; }
     const ink = first ? card.bg : card.fg;
-    g.fillStyle = ink; g.font = `700 150px ${COND}`; g.textAlign = 'left';
-    g.fillText(String(i + 1), x, y + 140);
+    g.fillStyle = ink; g.font = `700 ${F.rank}px ${COND}`; g.textAlign = 'left';
+    g.fillText(String(i + 1), x, y + F.rankY);
     const hasGlyph = !!it.polyline;
-    const textX = x + 120, textW = W - PAD - textX - (hasGlyph ? 170 : 10);
-    const ns = fitFont(g, it.name, SANS, 800, first ? 64 : 56, textW, 34);
-    g.font = `800 ${ns}px ${SANS}`; g.fillText(it.name, textX, y + 74);
-    const ds = fitFont(g, it.detail, SANS, 600, 38, textW, 28);
-    g.font = `600 ${ds}px ${SANS}`; g.fillText(it.detail, textX, y + 130);
-    if (hasGlyph) glyph(g, it.polyline, { x: W - PAD - 150, y: y + 4, w: 140, h: 140 }, ink, p);
+    const textX = x + F.gap, textW = W - PAD - textX - (hasGlyph ? F.glyph + 30 : 10);
+    const ns = fitFont(g, it.name, SANS, 800, first && !compact ? F.name : F.name - (compact ? 0 : 8), textW, 28);
+    g.font = `800 ${ns}px ${SANS}`; g.fillText(it.name, textX, y + F.nameY);
+    const ds = fitFont(g, it.detail, SANS, 600, F.det, textW, 22);
+    g.font = `600 ${ds}px ${SANS}`; g.fillText(it.detail, textX, y + F.detY);
+    if (hasGlyph) glyph(g, it.polyline, { x: W - PAD - F.glyph - 10, y: y + 4, w: F.glyph, h: F.glyph }, ink, p);
   });
   g.globalAlpha = clamp((t - 0.6) / 0.3); g.fillStyle = card.fg; g.font = `700 46px ${SANS}`;
   let ly = top + items.length * rowH + 50;
@@ -181,21 +183,52 @@ export function drawGlowRoutes(g, projected, e, { width = 3, highlight = null } 
     strokePartial(g, highlight, e); g.shadowBlur = 0;
   }
 }
+/** Where the routes sit on the map card; the basemap covers the whole card. */
+export const MAP_INNER = { x: 70, y: 660, w: W - 140, h: 1060 };
+const MAP_INK = '#FFC53D';
+const monthLabel = d => d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }).toUpperCase();
+/**
+ * Timelapse: routes appear in date order over a dark basemap with place labels; the newest
+ * few glow white, the month ticks along at the bottom. t=1 (export, reduced motion) = all.
+ */
 function mapCard(g, card, t, ctx) {
-  const e = ease(t);
+  const e = clamp(t);
+  const bm = ctx.basemap || fitProjection(ctx.routes, MAP_INNER);
   g.fillStyle = card.bg; g.fillRect(0, 0, W, H);
-  const box = { x: 40, y: 600, w: W - 80, h: 1160 };
-  const proj = projectAll(ctx.routes, box);
-  const hi = ctx.anthem ? projectAll([...ctx.routes, { type: 'Run', polyline: ctx.anthem }], box).at(-1)?.xy : null;
-  drawGlowRoutes(g, proj, e, { width: 3.5, highlight: hi });
+  if (bm?.canvas) { g.drawImage(bm.canvas, 0, 0); g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 0, W, H); }
+  if (bm && ctx.mapRoutes.length) {
+    const rs = ctx.mapRoutes, n = rs.length, k = Math.max(1, Math.ceil(e * n));
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    const path = r => { g.beginPath(); r.polyline.forEach(([lat, lng], i) => { const q = bm.project(lat, lng); i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); }); g.stroke(); };
+    g.globalCompositeOperation = 'lighter';
+    const alpha = Math.max(0.18, Math.min(0.7, 8 / Math.sqrt(n + 1)));
+    g.strokeStyle = MAP_INK;
+    for (const [w, a] of [[14, alpha * 0.18], [4, alpha]]) { g.lineWidth = w; g.globalAlpha = a; for (let i = 0; i < k; i++) path(rs[i]); }
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    if (e < 1) {
+      g.strokeStyle = '#FFFFFF'; g.shadowColor = '#FFFFFF'; g.shadowBlur = 24; g.lineWidth = 6;
+      for (let i = Math.max(0, k - 3); i < k; i++) path(rs[i]);
+      g.shadowBlur = 0;
+    }
+    const d = rs[k - 1].start;
+    if (d instanceof Date) {
+      g.fillStyle = 'rgba(0,0,0,0.55)'; roundRect(g, PAD - 20, H - 250, 420, 110, 24); g.fill();
+      g.fillStyle = MAP_INK; g.font = `700 84px ${COND}`; g.textAlign = 'left';
+      g.fillText(e < 1 ? monthLabel(d) : `${ctx.year}`, PAD, H - 165);
+    }
+  }
+  // Scrim behind the headline so it reads over any map.
+  const grad = g.createLinearGradient(0, 480, 0, 700);
+  grad.addColorStop(0, card.bg); grad.addColorStop(1, 'rgba(5,7,13,0)');
+  g.fillStyle = card.bg; g.fillRect(0, 0, W, 480); g.fillStyle = grad; g.fillRect(0, 480, W, 220);
   chrome(g, card, ctx.year);
   g.fillStyle = card.accent; g.textAlign = 'left';
-  const size = fitFont(g, card.big, COND, 700, 300, W - 2 * PAD);
-  g.font = `700 ${size}px ${COND}`; g.fillText(countUp(card.big, e), PAD - 6, 440);
-  g.fillStyle = card.fg; g.font = `700 80px ${COND}`; g.fillText(card.unit.toUpperCase(), PAD, 530);
-  g.globalAlpha = clamp((t - 0.5) / 0.3); g.font = `600 44px ${SANS}`;
-  for (const [i, l] of wrap(g, card.lines[0] || '', W - 2 * PAD).slice(0, 1).entries()) g.fillText(l, PAD, 1800 + i * 56);
-  g.globalAlpha = 1;
+  const size = fitFont(g, card.big, COND, 700, 280, W - 2 * PAD);
+  const shown = ctx.mapRoutes.length ? String(Math.max(1, Math.ceil(e * ctx.mapRoutes.length))) : card.big;
+  g.font = `700 ${size}px ${COND}`; g.fillText(e < 1 ? shown : card.big, PAD - 6, 420);
+  g.fillStyle = card.fg; g.font = `700 72px ${COND}`; g.fillText(card.unit.toUpperCase(), PAD, 510);
+  g.font = `600 40px ${SANS}`; g.fillText(card.lines[0] || '', PAD, 575);
+  if (ctx.basemap?.canvas) { g.globalAlpha = 0.8; g.font = `500 22px ${SANS}`; g.textAlign = 'right'; g.fillText('Basemap © Esri, HERE, Garmin, © OpenStreetMap contributors', W - PAD, H - 40); g.globalAlpha = 1; g.textAlign = 'left'; }
 }
 
 // ── hero visuals: bold, full strength, all inside BAND ───────────────────────
@@ -339,11 +372,13 @@ function drawSummary(g, card, t, ctx) {
  * @param copy   copy.cardCopy output
  * @param opts   { units, trim:boolean }  trim = privacy trim of route ends (default on)
  */
-export function buildCards(deck, copy, { units = 'imperial', trim = true } = {}) {
+export function buildCards(deck, copy, { units = 'imperial', trim = true, basemap = null } = {}) {
   const tr = p => (trim ? trimEnds(p, 300) : p);
   const keep = rs => rs.map(r => ({ ...r, polyline: tr(r.polyline) })).filter(r => r.polyline && r.polyline.length > 1);
   const m = deck.cards.map;
-  const ctx = { deck, units, year: deck.year, routes: keep(m.focus || []), anthem: m.anthem ? tr(m.anthem.polyline) : null };
+  const routes = keep(m.focus || []);
+  const ctx = { deck, units, year: deck.year, routes, basemap, anthem: m.anthem ? tr(m.anthem.polyline) : null,
+    mapRoutes: [...routes].sort((a, b) => (a.start || 0) - (b.start || 0)) };
   return copy.map(card => {
     const c = card.items ? { ...card, items: card.items.map(it => (it.polyline ? { ...it, polyline: tr(it.polyline) } : it)) } : card;
     const slot = slotOf(card.key);
@@ -351,7 +386,7 @@ export function buildCards(deck, copy, { units = 'imperial', trim = true } = {})
       : card.kind === 'list' ? (g, p) => list(g, c, p, ctx)
         : card.key === 'map' ? (g, p) => mapCard(g, c, p, ctx)
           : (g, p) => hero(g, c, p, ctx, VISUALS[slot] ? (gg, e) => VISUALS[slot](gg, e, c) : null);
-    return { ...c, draw };
+    return { ...c, draw, animMs: card.key === 'map' ? 5000 : undefined };
   });
 }
 
@@ -361,4 +396,9 @@ export function renderCardCanvas(card) {
   c.width = W; c.height = H;
   card.draw(c.getContext('2d'), 1);
   return c;
+}
+
+/** The routes the map card draws (trimmed like the card), for fetching its basemap first. */
+export function mapRoutesOf(deck, trim = true) {
+  return (deck.cards.map.focus || []).map(r => ({ ...r, polyline: trim ? trimEnds(r.polyline, 300) : r.polyline })).filter(r => r.polyline && r.polyline.length > 1);
 }

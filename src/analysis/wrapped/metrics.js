@@ -111,7 +111,7 @@ export function focusRoutes(routes, km = 8) {
   return routes.filter((r, i) => haversine(best, starts[i]) <= km * 1000);
 }
 export function map(acts) {
-  const routes = acts.filter(a => a.polyline).map(a => ({ type: a.type, polyline: a.polyline }));
+  const routes = acts.filter(a => a.polyline).map(a => ({ type: a.type, polyline: a.polyline, start: a.start }));
   const focus = focusRoutes(routes);
   const ar = X.areas(acts);
   // Mostly away from one place: small multiples of the busiest areas read better than specks.
@@ -255,7 +255,7 @@ export function wrappedDeck(acts, year, now = new Date(), extras = {}) {
     steps: X.steps(daily, year), rings: X.rings(summaries, year), heart: X.heart(daily, year),
     energy: X.energy(acts, daily, year), weather: X.weather(acts), gear: X.gear(acts),
     firsts: X.firsts(acts, all, year), areas: X.areas(acts),
-    topSports: T.topSports(acts), topPlaces: T.topPlaces(acts, nearest), topTimes: T.topTimes(acts), topRoutes: T.topRoutes(acts, nearest),
+    topSports: T.topSports(acts, 10), topPlaces: T.topPlaces(acts, nearest, 10), topTimes: T.topTimes(acts), topRoutes: T.topRoutes(acts, nearest), routines: T.routines(acts, nearest),
   };
   cards.anthem = { show: !!mapCard.anthem, ...(mapCard.anthem || {}) };
   const top = [];

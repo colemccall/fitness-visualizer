@@ -37,6 +37,7 @@ export const CARD_COLORS = {
   topPlaces: { bg: '#FF5DA2', fg: '#1A0210', accent: '#1A0210' },
   map: { bg: '#05070D', fg: '#FFFFFF', accent: '#F2FF49' },
   topRoutes: { bg: '#111111', fg: '#FFFFFF', accent: '#FFB000' },
+  routines: { bg: '#111111', fg: '#FFFFFF', accent: '#FFB000' },
   topTimes: { bg: '#7B2CF5', fg: '#FFFFFF', accent: '#F2FF49' },
   habits: { bg: '#7B2CF5', fg: '#FFFFFF', accent: '#F2FF49' },
   months: { bg: '#F4F1E8', fg: '#16130C', accent: '#C2410C' },
@@ -56,7 +57,7 @@ export const CARD_COLORS = {
 };
 
 /** Story order: the hook, the volume, the Top 5s, the moments, growth, who you are. */
-export const ORDER = ['intro', 'distance', 'time', 'topSports', 'dive', 'topPlaces', 'map', 'topRoutes', 'topTimes', 'habits',
+export const ORDER = ['intro', 'distance', 'time', 'topSports', 'dive', 'topPlaces', 'map', 'routines', 'topRoutes', 'topTimes', 'habits',
   'months', 'bigDays', 'bests', 'peaks', 'yoy', 'progress', 'persona', 'summary'];
 /** When a big year has more than MAX_CARDS, these go first (least essential first). */
 export const DROP_FIRST = ['peaks', 'bigDays', 'dive', 'months', 'time', 'map'];
@@ -66,7 +67,7 @@ const pct = x => `${Math.round(x * 100)}%`;
 const shortDate = d => (typeof d === 'string' ? new Date(`${d}T12:00:00`) : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const hms = s => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.round(s % 60); return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
 export const SPORT_LABEL = { Run: 'Running', Ride: 'Cycling', Walk: 'Walking', Hike: 'Hiking', Swim: 'Swimming', Strength: 'Strength', Other: 'Everything else' };
-const hrs = s => (s >= 36000 ? `${n0(s / 3600)} hrs` : `${n1(s / 3600)} hrs`);
+const hrs = s => (s < 3600 ? `${n0(s / 60)} min` : s >= 36000 ? `${n0(s / 3600)} hrs` : `${n1(s / 3600)} hrs`);
 const place = p => `${p.name}${p.region && !/^\d+$/.test(p.region) ? `, ${p.region}` : ''}`;
 
 export function cardCopy(deck, unitPref = 'imperial') {
@@ -99,7 +100,7 @@ export function cardCopy(deck, unitPref = 'imperial') {
   if (c.topSports?.show) {
     const it = c.topSports.items, top = it[0];
     const label = s => SPORT_LABEL[s.name] || s.name;
-    list('topSports', 'Your top sports', it.map(s => ({ name: label(s), detail: `${plural(s.count, 'workout')} · ${hrs(s.sec)}${s.distM >= 5000 ? ` · ${n0(D(s.distM).value)} ${dshort}` : ''}`, share: s.share, type: s.type })),
+    list('topSports', it.length === 10 ? 'Your top 10 sports' : 'Your top sports', it.map(s => ({ name: label(s), detail: `${plural(s.count, 'workout')} · ${hrs(s.sec)}${s.distM >= 5000 ? ` · ${n0(D(s.distM).value)} ${dshort}` : ''}`, share: s.share, type: s.type })),
       [`${label(top)} took ${pct(top.share)} of your time.`]);
   }
   const dive = (c.dives || [])[0];
@@ -111,12 +112,20 @@ export function cardCopy(deck, unitPref = 'imperial') {
   }
   if (c.topPlaces?.show) {
     const it = c.topPlaces.items, max = it[0].count;
-    list('topPlaces', 'Your top places', it.map(p => ({ name: place(p), detail: `${plural(p.count, 'workout')} · mostly ${(GERUND[p.topType] || 'moving')}`, share: p.count / max })),
+    list('topPlaces', it.length === 10 ? 'Your top 10 places' : 'Your top places', it.map(p => ({ name: place(p), detail: `${plural(p.count, 'workout')} · mostly ${(GERUND[p.topType] || 'moving')}`, share: p.count / max })),
       [c.topPlaces.total > it.length ? `${plural(c.topPlaces.total, 'town')} in all. ${it[0].name} was home base.` : `${it[0].name} was home base.`]);
   }
   if (c.map.show && c.map.focus.length >= 8) add('map', 'Your home turf', n0(c.map.focus.length), 'routes, one map',
     [c.topPlaces?.items[0] ? `Every line drawn around ${c.topPlaces.items[0].name}.` : 'Every line is somewhere you went.']);
-  if (c.topRoutes?.show) {
+  if (c.routines?.show) {
+    const r = c.routines, h = r.home, it = h.items.slice(0, 6);
+    const others = r.towns.slice(1).filter(t => t.name).length;
+    // Two outings "to the southeast" are told apart by how far out they reach.
+    const label = x => (x.kind === 'dest' && !x.place ? `${n1(D(x.avgFarM).value)} ${dshort} out, ${x.label.replace(/^Out to the /, '')}` : x.label);
+    list('routines', `Your ${h.name || 'home'} routines`, it.map(x => ({ name: label(x),
+      detail: `${plural(x.count, NOUN[x.type] || 'outing')} · ${n1(D(x.distM / x.count).value)} ${dshort} each`, polyline: x.polyline, type: x.type })),
+      [others ? `Plus ${plural(others, 'other town')} on the map.` : `${plural(h.count, 'outing')} from home.`]);
+  } else if (c.topRoutes?.show) {
     const it = c.topRoutes.items;
     const kind = r => (r.loop ? 'loop' : r.outBack ? 'out & back' : 'route');
     const nm = r => `${n1(D(r.distanceM).value)} ${dshort} ${kind(r)}${r.place ? ` · ${r.place}` : ''}`;

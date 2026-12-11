@@ -61,7 +61,12 @@ after user feedback ("boring, wrong content, maps squeezed in"): Spotify-style *
 sports (Other split by sub-type; generic "Other/Workout" never headlines), top places (town names), top routes ("plays", loop /
 out & back, glyph per row), top times ("Saturday mornings"). Apple steps/rings/heart/energy, Strava weather/gear, explorer and
 per-sport maps were **cut on purpose**, as was the mix donut; the code for them is still in `details.js` (tested) but not shown.
-One map card only (full-bleed, home turf). Lines that read as a dig ("4 of 12 months", "22% of the year") are suppressed.
+One map card only: a 5 s **timelapse** (routes appear in date order, month ticks; `animMs` per card, the player honours it)
+over a real basemap, Esri `Canvas/World_Dark_Gray_Base` + `_Reference` labels, composed offscreen in
+`components/wrapped-basemap.js` with `crossOrigin` so PNG export stays untainted; offline it falls back to plain dark with the
+same Mercator projection. **Routines** (`tops.js routines`) replace raw repeat routes when they show: per town, outings group
+into around the block (<350 m reach), neighbourhood (<900 m), or by destination (farthest point, 600 m clusters; another town →
+"Over to Cincinnati"). Places and sports lists go to 10 (compact rows when >5). Lines that read as a dig ("4 of 12 months", "22% of the year") are suppressed.
 
 Place names come from an **offline gazetteer**, `vendor/geo/cities.txt` (GeoNames towns ≥15k people, CC BY 4.0, ~800 KB,
 fetched only when Wrapped opens; rebuild with `scripts/build-gazetteer.mjs`). Nearest town within 30 km, else unnamed; no

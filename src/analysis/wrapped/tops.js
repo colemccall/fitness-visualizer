@@ -109,3 +109,65 @@ export function topRoutes(acts, nearest = null, { radius = 200, tol = 0.10, n = 
   });
   return { show: items.length >= 2 || (items[0]?.count >= 3), items };
 }
+
+// ── Routines: your repeat outings, grouped by where they take you ────────────
+const DIRS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+const bearing = (a, b) => {
+  const y = Math.sin((b.lng - a.lng) * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180);
+  const x = Math.cos(a.lat * Math.PI / 180) * Math.sin(b.lat * Math.PI / 180) - Math.sin(a.lat * Math.PI / 180) * Math.cos(b.lat * Math.PI / 180) * Math.cos((b.lng - a.lng) * Math.PI / 180);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+};
+/**
+ * Ten slightly different laps of the block are one habit, not ten songs. In each town,
+ * outings are grouped by how far they reach: around the block (<350 m out), around the
+ * neighbourhood (<900 m), else by the farthest point they reach (clusters of 600 m). A
+ * destination in another town reads "Over to Cincinnati". Returns towns by workouts,
+ * each with its routines (2+ outings), biggest first.
+ */
+export function routines(acts, nearest = null, { block = 350, hood = 900, dest = 600 } = {}) {
+  const towns = new Map();
+  for (const a of acts) {
+    if (!a.polyline || a.polyline.length < 2) continue;
+    const s = pt(a.polyline[0]);
+    let far = s, farD = 0;
+    for (const q of a.polyline) { const p = pt(q), d = haversine(s, p); if (d > farD) { farD = d; far = p; } }
+    const home = nearest ? nearest(s.lat, s.lng) : null;
+    const key = home ? `${home.name}|${home.region}` : `${s.lat.toFixed(1)},${s.lng.toFixed(1)}`;
+    const t = towns.get(key) || { name: home?.name || null, region: home?.region || null, count: 0, outings: [] };
+    t.count++; t.outings.push({ a, s, far, farD }); towns.set(key, t);
+  }
+  const out = [];
+  for (const t of towns.values()) {
+    const groups = [];
+    const add = (g, o) => { g.members.push(o); };
+    for (const o of t.outings) {
+      let g;
+      if (o.farD < block) g = groups.find(x => x.kind === 'block') || (groups.push({ kind: 'block', members: [] }), groups.at(-1));
+      else if (o.farD < hood) g = groups.find(x => x.kind === 'hood') || (groups.push({ kind: 'hood', members: [] }), groups.at(-1));
+      else {
+        g = groups.find(x => x.kind === 'dest' && haversine(x.far, o.far) <= dest);
+        if (!g) { g = { kind: 'dest', far: o.far, members: [] }; groups.push(g); }
+      }
+      add(g, o);
+    }
+    const items = groups.filter(g => g.members.length >= 2).map(g => {
+      const m = g.members, types = {};
+      for (const o of m) types[o.a.type] = (types[o.a.type] || 0) + 1;
+      const rep = m.reduce((x, o) => (o.a.polyline.length > x.a.polyline.length ? o : x));
+      const avgFar = m.reduce((s, o) => s + o.farD, 0) / m.length;
+      let label = g.kind === 'block' ? 'Around the block' : g.kind === 'hood' ? 'Around the neighbourhood' : null, place = null;
+      if (g.kind === 'dest') {
+        const there = nearest ? nearest(g.far.lat, g.far.lng) : null;
+        place = there && there.name !== t.name ? there.name : null;
+        label = place ? `Over to ${place}` : `Out to the ${DIRS[Math.round(bearing(rep.s, g.far) / 45) % 8]}`;
+      }
+      return { kind: g.kind, label, place, count: m.length, avgFarM: avgFar, distM: m.reduce((s, o) => s + o.a.distanceM, 0),
+        sec: m.reduce((s, o) => s + o.a.durationSec, 0), polyline: rep.a.polyline,
+        type: Object.entries(types).sort((x, y) => y[1] - x[1])[0][0] };
+    }).sort((x, y) => y.count - x.count);
+    if (items.length) out.push({ name: t.name, region: t.region, count: t.count, items });
+  }
+  out.sort((x, y) => y.count - x.count);
+  const home = out[0];
+  return { show: !!home && home.items.length >= 2 && home.items.reduce((s, i) => s + i.count, 0) >= 6, home, towns: out };
+}

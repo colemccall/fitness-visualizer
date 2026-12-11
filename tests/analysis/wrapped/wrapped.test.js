@@ -153,7 +153,7 @@ test('deck: full year tells the story in order, with Top 5 lists and a summary',
   const deck = M.wrappedDeck(acts, 2025, new Date(2026, 0, 2));
   const cards = cardCopy(deck, 'metric');
   const keys = cards.map(c => c.key);
-  assert.deepEqual(keys, ['intro', 'distance', 'time', 'topSports', 'dive-Run', 'map', 'topRoutes', 'topTimes', 'months', 'bigDays', 'peaks', 'progress', 'persona', 'summary']);
+  assert.deepEqual(keys, ['intro', 'distance', 'time', 'topSports', 'dive-Run', 'map', 'routines', 'topTimes', 'months', 'bigDays', 'peaks', 'progress', 'persona', 'summary']);
   assert.equal(summaryLines(deck).length, 5);
   assert.equal(cards.find(c => c.key === 'distance').lead, 'You covered'); // rides carry most of the distance, so no sport verb
   const sports = cards.find(c => c.key === 'topSports');

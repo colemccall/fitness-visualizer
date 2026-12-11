@@ -52,3 +52,17 @@ test('topSports never headlines Other', () => {
     .concat([...Array(3)].map((_, i) => w(new Date(2025, 1, i + 1), 'Hike', 5000, 3600)), [...Array(2)].map((_, i) => w(new Date(2025, 2, i + 1), 'Walk')));
   assert.deepEqual(T.topSports(acts).items.map(i => i.name), ['Hike', 'Walk', 'Other']);
 });
+
+test('routines fold many laps into block / neighbourhood / destinations, and name a trip to another town', () => {
+  const nearest = parseGazetteer('Newport|KY|3909|-8450\nCincinnati|OH|3911|-8451\n', { maxKm: 30 });
+  const out = (lat, lng, northM) => [[lat, lng], [lat + northM * D, lng], [lat, lng]];
+  const H0 = [39.09, -84.50];
+  const acts = [
+    ...[100, 200, 250, 300].map(m => w(new Date(2025, 0, 1), 'Walk', 2 * m, 600, { polyline: out(...H0, m) })),          // block
+    ...[500, 700, 800].map(m => w(new Date(2025, 0, 2), 'Walk', 2 * m, 900, { polyline: out(...H0, m) })),               // neighbourhood
+    ...[2000, 2100].map(m => w(new Date(2025, 0, 3), 'Walk', 2 * m, 2400, { polyline: out(...H0, m) })),                 // over the river
+  ];
+  const r = T.routines(acts, nearest);
+  assert.equal(r.show, true); assert.equal(r.home.name, 'Newport');
+  assert.deepEqual(r.home.items.map(i => [i.label, i.count]), [['Around the block', 4], ['Around the neighbourhood', 3], ['Over to Cincinnati', 2]]);
+});

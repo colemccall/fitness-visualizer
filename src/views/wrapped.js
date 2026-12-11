@@ -16,7 +16,8 @@ import { toWrapped, inYear, yearsWithData, defaultYear } from '../analysis/wrapp
 import { wrappedDeck } from '../analysis/wrapped/metrics.js';
 import { cardCopy } from '../analysis/wrapped/copy.js';
 import { loadGazetteer } from '../analysis/wrapped/gazetteer.js';
-import { buildCards, renderCardCanvas, W, H } from '../components/wrapped-cards.js';
+import { buildCards, renderCardCanvas, mapRoutesOf, MAP_INNER, W, H } from '../components/wrapped-cards.js';
+import { buildBasemap } from '../components/wrapped-basemap.js';
 import { shareCanvas } from '../components/share-card.js';
 import { getUnits } from '../core/lib/format.js';
 import { safeStorage, prefersReducedMotion } from '../core/lib/util.js';
@@ -160,7 +161,10 @@ async function prepare(year, onStatus) {
   const deck = wrappedDeck(acts, year, new Date(), {
     all: everything.map(a => toWrapped(a)), daily: state.health?.daily_by_day || null, summaries: state.summaries, efforts, nearest,
   });
-  return buildCards(deck, cardCopy(deck, units), { units, trim: trimOn() });
+  const copy = cardCopy(deck, units);
+  let basemap = null;
+  if (copy.some(c => c.key === 'map')) { onStatus('Drawing your map…'); basemap = await buildBasemap(mapRoutesOf(deck, trimOn()), MAP_INNER, { w: W, h: H }); }
+  return buildCards(deck, copy, { units, trim: trimOn(), basemap });
 }
 
 /** What a screen reader hears for one card. */
@@ -213,9 +217,9 @@ function openPlayer(cards, year, returnFocus, startAt = 0) {
     if (closed) return;
     if (!paused) {
       const elapsed = now - start;
-      if (!reduce) cards[index].draw(g, Math.min(1, elapsed / ANIM_MS));
-      bars[index].style.width = `${Math.min(100, (elapsed / CARD_MS) * 100)}%`;
-      if (elapsed >= CARD_MS) { if (index < cards.length - 1) show(index + 1); else { bars[index].style.width = '100%'; paused = true; pausedAt = now; replay.hidden = false; } }
+      if (!reduce) cards[index].draw(g, Math.min(1, elapsed / (cards[index].animMs || ANIM_MS)));
+      bars[index].style.width = `${Math.min(100, (elapsed / Math.max(CARD_MS, (cards[index].animMs || 0) + 2500)) * 100)}%`;
+      if (elapsed >= Math.max(CARD_MS, (cards[index].animMs || 0) + 2500)) { if (index < cards.length - 1) show(index + 1); else { bars[index].style.width = '100%'; paused = true; pausedAt = now; replay.hidden = false; } }
     }
     raf = requestAnimationFrame(tick);
   };
