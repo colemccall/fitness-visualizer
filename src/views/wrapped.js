@@ -15,6 +15,7 @@ import { decimate } from '../analysis/activity/streams.js';
 import { toWrapped, inYear, yearsWithData, defaultYear } from '../analysis/wrapped/adapter.js';
 import { wrappedDeck } from '../analysis/wrapped/metrics.js';
 import { cardCopy } from '../analysis/wrapped/copy.js';
+import { loadGazetteer } from '../analysis/wrapped/gazetteer.js';
 import { buildCards, renderCardCanvas, W, H } from '../components/wrapped-cards.js';
 import { shareCanvas } from '../components/share-card.js';
 import { getUnits } from '../core/lib/format.js';
@@ -107,7 +108,7 @@ function renderGallery(root, cards, year) {
   const ol = root.querySelector('#wrapped-gallery'), hidden = hiddenKeys();
   ol.innerHTML = cards.map((c, i) => `
     <li class="wrapped-tile">
-      <button type="button" data-key="${c.key}" aria-label="Play from card ${i + 1}: ${c.big} ${c.unit}">
+      <button type="button" data-key="${c.key}" aria-label="Play from card ${i + 1}: ${c.lead || ''} ${c.kind === 'list' ? '' : `${c.big} ${c.unit}`}">
         <canvas width="${W / 5}" height="${H / 5}"></canvas>
       </button>
       ${c.key === 'summary' ? '<span class="wrapped-tile-note">Always included</span>' : `<label><input type="checkbox" value="${c.key}" ${hidden.has(c.key) ? '' : 'checked'}> Include</label>`}
@@ -154,11 +155,18 @@ async function prepare(year, onStatus) {
     return toWrapped(a, pts);
   }), year);
   const units = getUnits();
+  onStatus('Naming your places…');
+  const nearest = await loadGazetteer();
   const deck = wrappedDeck(acts, year, new Date(), {
-    all: everything.map(a => toWrapped(a)), daily: state.health?.daily_by_day || null, summaries: state.summaries, efforts,
+    all: everything.map(a => toWrapped(a)), daily: state.health?.daily_by_day || null, summaries: state.summaries, efforts, nearest,
   });
   return buildCards(deck, cardCopy(deck, units), { units, trim: trimOn() });
 }
+
+/** What a screen reader hears for one card. */
+const spoken = c => (c.kind === 'list'
+  ? `${c.lead}. ${c.items.map((it, i) => `${i + 1}, ${it.name}, ${it.detail}.`).join(' ')} ${c.lines.join(' ')}`
+  : `${c.lead ? `${c.lead} ` : ''}${c.big}${c.unit ? ` ${c.unit}` : ''}. ${c.lines.join(' ')}`);
 
 // ── Player ───────────────────────────────────────────────────────────────────
 function openPlayer(cards, year, returnFocus, startAt = 0) {
@@ -197,7 +205,7 @@ function openPlayer(cards, year, returnFocus, startAt = 0) {
     const c = cards[index];
     el.style.setProperty('--wrapped-tint', c.bg);
     replay.hidden = true;
-    live.textContent = `Card ${index + 1} of ${cards.length}. ${c.big} ${c.unit}. ${c.lines.join(' ')}`;
+    live.textContent = `Card ${index + 1} of ${cards.length}. ${spoken(c)}`;
     canvas.setAttribute('aria-label', live.textContent);
     if (reduce) c.draw(g, 1);
   };

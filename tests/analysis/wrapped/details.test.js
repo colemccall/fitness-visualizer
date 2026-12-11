@@ -92,10 +92,10 @@ test('weather, gear, firsts, areas', () => {
 });
 
 test('order: story order and the MAX_CARDS cap drops the least essential first', () => {
-  const keys = ['summary', 'gear', 'intro', 'dive-Run', 'weather', 'distance'];
-  assert.deepEqual(order(keys.map(key => ({ key }))).map(c => c.key), ['intro', 'distance', 'dive-Run', 'weather', 'gear', 'summary']);
-  assert.deepEqual(order(keys.map(key => ({ key })), 4).map(c => c.key), ['intro', 'distance', 'dive-Run', 'summary']);
-  assert.ok(MAX_CARDS >= 14);
+  const keys = ['summary', 'peaks', 'intro', 'dive-Run', 'topPlaces', 'distance'];
+  assert.deepEqual(order(keys.map(key => ({ key }))).map(c => c.key), ['intro', 'distance', 'dive-Run', 'topPlaces', 'peaks', 'summary']);
+  assert.deepEqual(order(keys.map(key => ({ key })), 4).map(c => c.key), ['intro', 'distance', 'topPlaces', 'summary']);
+  assert.ok(MAX_CARDS >= 12);
 });
 
 test('never a zero, empty or NaN on any card, in thin, empty, single-sport and Apple-only years', () => {
@@ -134,6 +134,6 @@ test('copy: sport cards use natural words, big year-over-year jumps read as a mu
   const deck = wrappedDeck(runs, 2025, new Date(2026, 0, 2), { all: [...prev, ...runs] });
   const cards = cardCopy(deck);
   const dive = cards.find(c => c.key === 'dive-Walk');
-  assert.match(dive.unit, /of walking$/); assert.match(dive.lines[0], /^12 walks\./);
+  assert.equal(dive.unit, 'walks'); assert.equal(dive.big, '12'); assert.match(dive.lines[0], /^Average pace /);
   assert.match(cards.find(c => c.key === 'yoy').big, /×$/);
 });

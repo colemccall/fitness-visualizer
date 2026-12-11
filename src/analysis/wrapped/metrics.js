@@ -9,6 +9,7 @@ import { haversine } from '../activity/streams.js';
 import { closestCityPair, timeComparison, EVEREST_M } from './comparisons.js';
 import { pickPersona, rankPersonas } from './personas.js';
 import * as X from './details.js';
+import * as T from './tops.js';
 
 export const THIN_DATA = 20;
 const DAY = 86400000;
@@ -244,7 +245,7 @@ export function persona(acts, year, now = new Date()) {
  * daily (Apple daily_by_day), summaries (Apple ring summaries), efforts: {year, prior} }.
  */
 export function wrappedDeck(acts, year, now = new Date(), extras = {}) {
-  const { all = acts, daily = null, summaries = null, efforts = null } = extras;
+  const { all = acts, daily = null, summaries = null, efforts = null, nearest = null } = extras;
   const mapCard = map(acts);
   const cards = {
     intro: intro(acts, year, now), distance: distance(acts, mapCard.home), time: time(acts), mix: mix(acts), map: mapCard,
@@ -254,6 +255,7 @@ export function wrappedDeck(acts, year, now = new Date(), extras = {}) {
     steps: X.steps(daily, year), rings: X.rings(summaries, year), heart: X.heart(daily, year),
     energy: X.energy(acts, daily, year), weather: X.weather(acts), gear: X.gear(acts),
     firsts: X.firsts(acts, all, year), areas: X.areas(acts),
+    topSports: T.topSports(acts), topPlaces: T.topPlaces(acts, nearest), topTimes: T.topTimes(acts), topRoutes: T.topRoutes(acts, nearest),
   };
   cards.anthem = { show: !!mapCard.anthem, ...(mapCard.anthem || {}) };
   const top = [];
@@ -266,6 +268,6 @@ export function wrappedDeck(acts, year, now = new Date(), extras = {}) {
   if (top.length < 5 && cards.steps.show) top.push({ key: 'steps', value: cards.steps.total });
   if (top.length < 5 && acts.length) top.push({ key: 'count', value: acts.length });
   if (top.length < 5 && cards.mix.top) top.push({ key: 'topType', value: cards.mix.top.type });
-  cards.summary = { show: acts.length > 0, top: top.slice(0, 5), thumb: mapCard.anthem?.polyline || null, routes: mapCard.routes };
+  cards.summary = { show: acts.length > 0, top: top.slice(0, 5), sports: cards.topSports.items.slice(0, 5), places: cards.topPlaces.items.slice(0, 5), thumb: mapCard.anthem?.polyline || null, routes: mapCard.routes };
   return { year, count: acts.length, thin: acts.length < THIN_DATA, cards };
 }

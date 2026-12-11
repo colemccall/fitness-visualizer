@@ -56,21 +56,27 @@ Code, the plan store and Apple health parsing stay as they are, so beta users ke
 
 ## Fitness Wrapped (beta, `#/wrapped/<year>`)
 
-Annual story recap, up to 18 cards in story order (`copy.js ORDER`; `DROP_FIRST` trims a very full year). v2 added
-`details.js`: year-over-year (same dates while the year is in progress; big jumps read "7×"), months, biggest day/week,
-per-sport cards (≥10 activities), personal bests (`plausibleEfforts` rejects GPS glitches: a window faster than 1.5× its own
-activity's average, runs >6.5 m/s, the 400 m effort; walking-pace "runs" never count as a best), Apple steps/rings/resting HR/
-energy, Strava weather/gear, firsts, explorer areas. The launcher shows a gallery (start anywhere, leave cards out, saved in
-localStorage `wrapped-hidden`) and "Save all" (ZIP via vendored JSZip). Maps frame the densest neighbourhood (`focusRoutes`,
-8 km around the start with most neighbours), or small multiples when the year is spread over several places.
-`analysis/wrapped/`: `adapter.js` (model v2 → flat `{id,source,type,start,durationSec,…,polyline}`,
-adds a Strength type from sub_type, 300 m privacy trim), `metrics.js` (one pure fn per card, each returns `{show}`; hidden
-cards are skipped, so no zero or unflattering stat ever renders), `personas.js` (all persona rules, first match wins),
-`copy.js` (words + card colours; colours are AA-tested in the unit tests), `comparisons.js` (city pairs). Every card is one
-canvas `draw(g, t)` at 1080×1920 (`components/wrapped-cards.js`): the player animates t, the PNG export draws t=1 offscreen.
-Maps there are projected polylines with no tiles, so exports never hit tile CORS. Dedup stays the app's own (not the 2-min rule
-in the original brief). Persona needs ≥20 activities; consistency shows only at ≥50% of weeks; the sport verb ("You ran…") only
-when that sport is ≥70% of the distance. `npm run stress:apple gen|parse` checks Apple streaming on a synthetic 200 MB export.
+Annual story recap, ≤15 cards in story order (`copy.js ORDER`; `DROP_FIRST` trims a full year). **v3 (2026-12-11)** reworked it
+after user feedback ("boring, wrong content, maps squeezed in"): Spotify-style **Top 5 lists** (`analysis/wrapped/tops.js`): top
+sports (Other split by sub-type; generic "Other/Workout" never headlines), top places (town names), top routes ("plays", loop /
+out & back, glyph per row), top times ("Saturday mornings"). Apple steps/rings/heart/energy, Strava weather/gear, explorer and
+per-sport maps were **cut on purpose**, as was the mix donut; the code for them is still in `details.js` (tested) but not shown.
+One map card only (full-bleed, home turf). Lines that read as a dig ("4 of 12 months", "22% of the year") are suppressed.
+
+Place names come from an **offline gazetteer**, `vendor/geo/cities.txt` (GeoNames towns ≥15k people, CC BY 4.0, ~800 KB,
+fetched only when Wrapped opens; rebuild with `scripts/build-gazetteer.mjs`). Nearest town within 30 km, else unnamed; no
+coordinate leaves the device. (`map-view.js` still has its own opt-in Nominatim naming; Wrapped doesn't use it.)
+
+Rendering (`components/wrapped-cards.js`), each card one canvas `draw(g, t)` at 1080×1920: **hero** (lead phrase → huge Barlow
+Condensed number in the accent → unit → 2 lines; a full-strength visual only inside `BAND`, y ≥ 1420), **list** (#1 inverted on
+a solid band), **map** and **summary** (top sports + top places columns, 4 big stats). Nothing is drawn top-right (the player's
+share/close buttons live there). `easeBack` overshoots below 0 at t=0: clamp any radius it feeds (`arc` throws on negatives and
+the animation loop dies, leaving every later card black). Card colours are AA-tested in the unit tests.
+
+Other parts unchanged from v2: `details.js` (year-over-year, months, biggest day, bests via `plausibleEfforts`, persona inputs),
+`adapter.js` (300 m privacy trim), `personas.js`, `comparisons.js`; gallery with per-card include, "Save all" ZIP; maps are
+projected polylines with no tiles (no CORS taint). Persona needs ≥20 activities. `npm run stress:apple gen|parse` checks
+Apple streaming on a synthetic 200 MB export.
 
 ## Upload: file type comes from content
 

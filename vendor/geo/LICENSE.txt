@@ -1,0 +1,3 @@
+cities.txt is derived from the GeoNames "cities15000" dump (https://download.geonames.org/export/dump/),
+licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/). Data © GeoNames.
+Regenerate with: node scripts/build-gazetteer.mjs cities15000.txt

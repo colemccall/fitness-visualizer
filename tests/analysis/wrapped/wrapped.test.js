@@ -143,7 +143,7 @@ test('deck: thin data hides persona, copy never shows a zero', () => {
   assert.ok(cards.some(c => c.key === 'distance')); // 9 km total still earns the card
 });
 
-test('deck: full year produces all 10 cards and top-5 summary', () => {
+test('deck: full year tells the story in order, with Top 5 lists and a summary', () => {
   const acts = [];
   for (let d = 0; d < 300; d += 3) {
     const start = new Date(2025, 0, 1 + d, 6);
@@ -153,9 +153,12 @@ test('deck: full year produces all 10 cards and top-5 summary', () => {
   const deck = M.wrappedDeck(acts, 2025, new Date(2026, 0, 2));
   const cards = cardCopy(deck, 'metric');
   const keys = cards.map(c => c.key);
-  assert.deepEqual(keys, ['intro', 'distance', 'time', 'months', 'bigDays', 'mix', 'dive-Run', 'dive-Ride', 'map', 'anthem', 'peaks', 'habits', 'firsts', 'progress', 'persona', 'summary']);
+  assert.deepEqual(keys, ['intro', 'distance', 'time', 'topSports', 'dive-Run', 'map', 'topRoutes', 'topTimes', 'months', 'bigDays', 'peaks', 'progress', 'persona', 'summary']);
   assert.equal(summaryLines(deck).length, 5);
-  assert.match(cards.find(c => c.key === 'distance').lines[0], /^You went from /); // rides carry most of the distance, so no sport verb
+  assert.equal(cards.find(c => c.key === 'distance').lead, 'You covered'); // rides carry most of the distance, so no sport verb
+  const sports = cards.find(c => c.key === 'topSports');
+  assert.equal(sports.kind, 'list'); assert.deepEqual(sports.items.map(i => i.name), ['Running', 'Cycling']);
+  assert.match(cards.find(c => c.key === 'topTimes').items[0].name, /early mornings$/);
 });
 
 test('card palettes: text passes WCAG AA (4.5:1) on every card background', async () => {
