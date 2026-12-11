@@ -6,7 +6,8 @@
  *
  * Inputs (metrics.js personaStats): count, perWeek, kmPerWeek, hoursPerWeek,
  * weeksActiveShare (0-1), streak (days), typesUsed (types ≥8% of activities),
- * topShare (0-1, of time), dawnShare, nightShare, weekendShare (0-1), uniqueAreas.
+ * topShare (0-1, of time), dawnShare, nightShare, weekendShare (0-1), uniqueAreas,
+ * longestHours (single longest workout), secondHalfRatio (Jul–Dec count / Jan–Jun count).
  */
 export const PERSONAS = [
   { id: 'streak-keeper', name: 'The Streak Keeper',
@@ -18,6 +19,12 @@ export const PERSONAS = [
   { id: 'night-owl', name: 'The Night Owl',
     rule: s => s.nightShare >= 0.35,
     why: s => `${Math.round(s.nightShare * 100)}% of your workouts happened after 8pm.` },
+  { id: 'comeback-kid', name: 'The Comeback Kid',
+    rule: s => s.secondHalfRatio >= 1.75,
+    why: s => `${s.secondHalfRatio.toFixed(1)}× more workouts in the second half of the year.` },
+  { id: 'long-hauler', name: 'The Long Hauler',
+    rule: s => s.longestHours >= 3 && s.hoursPerWeek >= 3,
+    why: s => `One outing lasted ${s.longestHours.toFixed(1)} hours. You go the distance.` },
   { id: 'mileage-monk', name: 'The Mileage Monk',
     rule: s => s.kmPerWeek >= 40 && s.topShare >= 0.6,
     why: s => `${Math.round(s.kmPerWeek)} km a week, mostly one sport. Devotion.` },
@@ -34,6 +41,11 @@ export const PERSONAS = [
     rule: () => true,
     why: s => `Active in ${Math.round(s.weeksActiveShare * 100)}% of weeks. Quietly consistent.` },
 ];
+
+/** Every persona whose rule matches, in priority order (the fallback is always last). */
+export function rankPersonas(stats, personas = PERSONAS) {
+  return personas.filter(p => p.rule(stats)).map(p => ({ id: p.id, name: p.name, why: p.why(stats) }));
+}
 
 export function pickPersona(stats, personas = PERSONAS) {
   const p = personas.find(p => p.rule(stats));

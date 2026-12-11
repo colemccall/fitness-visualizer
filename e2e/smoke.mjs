@@ -135,8 +135,8 @@ try {
 
   check(await page.evaluate(() => document.body.dataset.mode) === 'hybrid', 'defaults to hybrid mode');
   const tabs = await page.$$eval('#nav-tabs .nav-tab', els => els.map(e => e.dataset.view));
-  check(['today', 'feed', 'map', 'profile', 'photos'].every(v => tabs.includes(v)) && !tabs.includes('plan') && !tabs.includes('charts'),
-    `hybrid nav without beta has no Plan/Stats: ${tabs.join(', ')}`);
+  check(['today', 'feed', 'map', 'profile', 'photos'].every(v => tabs.includes(v)) && !tabs.includes('plan') && !tabs.includes('charts') && !tabs.includes('wrapped'),
+    `hybrid nav without beta has no Plan/Stats/Wrapped: ${tabs.join(', ')}`);
   check(true, 'Apple ZIP uploaded without a .zip extension still loads');
   await page.evaluate(() => { location.hash = '#/plan'; });
   await page.waitForTimeout(400);
@@ -322,6 +322,44 @@ try {
   await page.click('#tl-reset-btn');
   await page.evaluate(() => { location.hash = '#/feed'; });
 
+  // Wrapped (beta)
+  check((await page.$$eval('#nav-tabs .nav-tab', e => e.map(x => x.dataset.view))).includes('wrapped'), 'beta nav has Wrapped');
+  await page.evaluate(() => { location.hash = '#/wrapped'; });
+  await page.waitForSelector('#wrapped-play:not([disabled])', { timeout: 30000 });
+  const tilesN = await page.$$eval('.wrapped-tile', t => t.length);
+  check(tilesN >= 3, `Wrapped builds a gallery of cards (${tilesN})`);
+  check(await page.$('.wrapped-tile:last-child input') === null, 'the summary card cannot be left out');
+  await page.click('#wrapped-play');
+  await page.waitForSelector('.wrapped-player');
+  check(await page.$$eval('.wrapped-bar', b => b.length) === tilesN, 'one progress segment per card');
+  const stage = await page.$eval('.wrapped-tap', e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+  const label = () => page.getAttribute('.wrapped-canvas', 'aria-label');
+  await page.mouse.click(stage.x + stage.w * 0.85, stage.y + stage.h / 2);
+  check(/^Card 2 of/.test(await label()), 'tapping the right side goes to the next card');
+  await page.mouse.click(stage.x + stage.w * 0.1, stage.y + stage.h / 2);
+  check(/^Card 1 of/.test(await label()), 'tapping the left side goes back');
+  await page.mouse.move(stage.x + stage.w / 2, stage.y + stage.h / 2);
+  await page.mouse.down(); await page.waitForTimeout(500);
+  check(await page.$eval('.wrapped-player', e => e.classList.contains('paused')), 'holding pauses the story');
+  await page.mouse.up();
+  check(await page.$eval('.wrapped-player', e => !e.classList.contains('paused')) && /^Card 1 of/.test(await label()), 'releasing a hold resumes without skipping');
+  const wdl = page.waitForEvent('download');
+  await page.click('[data-act="share"]');
+  check(/^wrapped-\d{4}-01-intro\.png$/.test((await wdl).suggestedFilename()), 'a card downloads as a PNG');
+  await page.keyboard.press('Escape');
+  check(await page.$('.wrapped-player') === null, 'Esc closes Wrapped');
+  const zdl = page.waitForEvent('download');
+  await page.click('#wrapped-save-all');
+  check(/^wrapped-\d{4}\.zip$/.test((await zdl).suggestedFilename()), 'Save all downloads a ZIP of the cards');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const before = errors.length;
+  await page.click('#wrapped-play');
+  await page.waitForTimeout(150);
+  const painted = await page.$eval('.wrapped-canvas', c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4000) if (d[i] !== d[0]) n++; return n; });
+  check(painted > 10 && errors.length === before, 'with reduced motion the final frame is drawn immediately');
+  await page.keyboard.press('Escape');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
   // Modes
   for (const mode of ['apple', 'strava', 'hybrid']) {
     await page.click(`#mode-switch [data-mode="${mode}"]`);
@@ -346,7 +384,7 @@ try {
 
   // Phone: no horizontal overflow
   await page.setViewportSize({ width: 390, height: 800 });
-  for (const v of ['today', 'feed', 'map', 'awards', 'plan', 'charts']) {
+  for (const v of ['today', 'feed', 'map', 'awards', 'plan', 'charts', 'wrapped']) {
     await page.evaluate((h) => { location.hash = `#/${h}`; }, v);
     await page.waitForTimeout(700);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

@@ -7,7 +7,8 @@
  */
 import { haversine } from '../activity/streams.js';
 import { closestCityPair, timeComparison, EVEREST_M } from './comparisons.js';
-import { pickPersona } from './personas.js';
+import { pickPersona, rankPersonas } from './personas.js';
+import * as X from './details.js';
 
 export const THIN_DATA = 20;
 const DAY = 86400000;
@@ -33,9 +34,13 @@ export function intro(acts, year, now = new Date()) {
 }
 
 // ── 2 Distance ───────────────────────────────────────────────────────────────
-export function distance(acts) {
+export const EARTH_KM = 40075;
+const CINCY = { lat: 39.1, lng: -84.51 };
+export function distance(acts, home = null) {
   const totalM = acts.reduce((s, a) => s + a.distanceM, 0);
-  return { show: totalM >= 5000, totalM, comparison: closestCityPair(totalM / 1000) };
+  const nearCincy = !!home && haversine(home, CINCY) <= 150000;
+  return { show: totalM >= 5000, totalM, comparison: closestCityPair(totalM / 1000, { prefer: nearCincy ? 'Cincinnati' : null }),
+    earthPct: totalM / 1000 >= 2000 ? (totalM / 1000) / EARTH_KM : null };
 }
 
 // ── 3 Time ───────────────────────────────────────────────────────────────────
@@ -88,29 +93,36 @@ export function anthemRoute(acts, { radius = 200, tol = 0.10, minCount = 3 } = {
     type: types.sort((x, y) => types.filter(t => t === y).length - types.filter(t => t === x).length)[0] };
 }
 /**
- * The routes worth framing together: those starting within `km` of the densest 0.2° cell.
- * Fitting every route would open on a continent for anyone who travelled.
+ * The routes worth framing together: those starting within `km` of the busiest start
+ * (the start with the most other starts within `km`). Fitting every route would open on a
+ * continent for anyone who travelled, or on specks for short routes spread over towns.
  */
-export function focusRoutes(routes, km = 15) {
-  if (!routes.length) return [];
-  const cells = new Map();
-  for (const r of routes) {
-    const k = `${Math.floor(r.polyline[0][0] * 5)},${Math.floor(r.polyline[0][1] * 5)}`;
-    cells.set(k, [...(cells.get(k) || []), r]);
+export function focusRoutes(routes, km = 8) {
+  if (routes.length < 3) return routes;
+  const starts = routes.map(r => pt(r.polyline[0]));
+  const sample = starts.length > 400 ? starts.filter((_, i) => i % Math.ceil(starts.length / 400) === 0) : starts;
+  let best = sample[0], bestN = -1;
+  for (const c of sample) {
+    let n = 0;
+    for (const s of starts) if (haversine(c, s) <= km * 1000) n++;
+    if (n > bestN) { bestN = n; best = c; }
   }
-  const dense = [...cells.values()].sort((a, b) => b.length - a.length)[0];
-  const c = { lat: dense.reduce((s, r) => s + r.polyline[0][0], 0) / dense.length, lng: dense.reduce((s, r) => s + r.polyline[0][1], 0) / dense.length };
-  return routes.filter(r => haversine(c, pt(r.polyline[0])) <= km * 1000);
+  return routes.filter((r, i) => haversine(best, starts[i]) <= km * 1000);
 }
 export function map(acts) {
   const routes = acts.filter(a => a.polyline).map(a => ({ type: a.type, polyline: a.polyline }));
-  return { show: routes.length >= 1, routes, focus: focusRoutes(routes), anthem: anthemRoute(acts) };
+  const focus = focusRoutes(routes);
+  const ar = X.areas(acts);
+  // Mostly away from one place: small multiples of the busiest areas read better than specks.
+  const multiples = ar.clusters && ar.clusters.length >= 2 && focus.length < routes.length * 0.6 ? ar.clusters.filter(c => c.count >= 2).slice(0, 4) : null;
+  return { show: routes.length >= 1, routes, focus, multiples: multiples && multiples.length >= 2 ? multiples : null, anthem: anthemRoute(acts), home: ar.home || null };
 }
 
 // ── 6 Peaks ──────────────────────────────────────────────────────────────────
 export function peaks(acts) {
   const longest = acts.reduce((m, a) => (!m || a.durationSec > m.durationSec ? a : m), null);
-  const runs = acts.filter(a => a.type === 'Run' && a.distanceM >= 3000 && a.durationSec > 0);
+  // Slower than 10:00/km (0.6 s/m) is a walk logged as a run, not a "fastest" anything.
+  const runs = acts.filter(a => a.type === 'Run' && a.distanceM >= 3000 && a.durationSec > 0 && a.durationSec / a.distanceM <= 0.6);
   const fastest = runs.reduce((m, a) => (!m || a.durationSec / a.distanceM < m.durationSec / m.distanceM ? a : m), null);
   const climb = acts.reduce((m, a) => (a.elevGainM > (m?.elevGainM || 0) ? a : m), null);
   const totalElevM = acts.reduce((s, a) => s + a.elevGainM, 0);
@@ -214,29 +226,46 @@ export function personaStats(acts, year, now = new Date()) {
     dawnShare: acts.filter(a => ['dawn', 'morning'].includes(hourBucket(a.start.getHours())) && a.start.getHours() < 8).length / Math.max(1, acts.length),
     nightShare: acts.filter(a => hourBucket(a.start.getHours()) === 'night').length / Math.max(1, acts.length),
     weekendShare: weekend / Math.max(1, acts.length),
+    longestHours: acts.reduce((m, a) => Math.max(m, a.durationSec), 0) / 3600,
+    secondHalfRatio: (() => { const h1 = acts.filter(a => a.start.getMonth() < 6).length, h2 = acts.length - h1; return h1 >= 3 ? h2 / h1 : 0; })(),
     uniqueAreas: new Set(acts.filter(a => a.polyline).map(a => `${a.polyline[0][0].toFixed(1)},${a.polyline[0][1].toFixed(1)}`)).size,
   };
 }
 export function persona(acts, year, now = new Date()) {
   if (acts.length < THIN_DATA) return { show: false };
   const stats = personaStats(acts, year, now);
-  return { show: true, stats, ...pickPersona(stats) };
+  const ranked = rankPersonas(stats);
+  return { show: true, stats, ...ranked[0], runnerUp: ranked[1] || null };
 }
 
 // ── 10 Summary + the whole deck ──────────────────────────────────────────────
-export function wrappedDeck(acts, year, now = new Date()) {
+/**
+ * The whole recap. extras: { all (every adapter activity, for year-over-year and firsts),
+ * daily (Apple daily_by_day), summaries (Apple ring summaries), efforts: {year, prior} }.
+ */
+export function wrappedDeck(acts, year, now = new Date(), extras = {}) {
+  const { all = acts, daily = null, summaries = null, efforts = null } = extras;
+  const mapCard = map(acts);
   const cards = {
-    intro: intro(acts, year, now), distance: distance(acts), time: time(acts), mix: mix(acts), map: map(acts),
+    intro: intro(acts, year, now), distance: distance(acts, mapCard.home), time: time(acts), mix: mix(acts), map: mapCard,
     peaks: peaks(acts), habits: habits(acts), progress: progress(acts, year, now), persona: persona(acts, year, now),
+    yoy: X.yearOverYear(all, year, now), months: X.months(acts), bigDays: X.bigDays(acts),
+    dives: X.sportDives(acts), bests: X.bests(efforts?.year, efforts?.prior),
+    steps: X.steps(daily, year), rings: X.rings(summaries, year), heart: X.heart(daily, year),
+    energy: X.energy(acts, daily, year), weather: X.weather(acts), gear: X.gear(acts),
+    firsts: X.firsts(acts, all, year), areas: X.areas(acts),
   };
+  cards.anthem = { show: !!mapCard.anthem, ...(mapCard.anthem || {}) };
   const top = [];
   if (cards.distance.show) top.push({ key: 'distance', value: cards.distance.totalM });
   if (cards.time.show) top.push({ key: 'hours', value: cards.time.hours });
   if (cards.intro.show) top.push({ key: 'activeDays', value: cards.intro.activeDays });
   if (cards.peaks.totalElevM >= 100) top.push({ key: 'elevation', value: cards.peaks.totalElevM });
   if (cards.habits.streak >= 2) top.push({ key: 'streak', value: cards.habits.streak });
+  if (top.length < 5 && cards.bests.prs?.length) top.push({ key: 'prs', value: cards.bests.prs.length });
+  if (top.length < 5 && cards.steps.show) top.push({ key: 'steps', value: cards.steps.total });
   if (top.length < 5 && acts.length) top.push({ key: 'count', value: acts.length });
   if (top.length < 5 && cards.mix.top) top.push({ key: 'topType', value: cards.mix.top.type });
-  cards.summary = { show: acts.length > 0, top: top.slice(0, 5), thumb: cards.map.anthem?.polyline || null, routes: cards.map.routes };
+  cards.summary = { show: acts.length > 0, top: top.slice(0, 5), thumb: mapCard.anthem?.polyline || null, routes: mapCard.routes };
   return { year, count: acts.length, thin: acts.length < THIN_DATA, cards };
 }

@@ -15,6 +15,7 @@
 body.wrapped-open { overflow: hidden; }
 .wrapped-player {
   position: fixed; inset: 0; z-index: 5000; background: #000;
+  background: color-mix(in srgb, var(--wrapped-tint, #000) 30%, #000); transition: background .4s;
   display: flex; align-items: center; justify-content: center;
   height: 100vh; height: 100dvh;
 }
@@ -44,3 +45,22 @@ body.wrapped-open { overflow: hidden; }
 }
 .wrapped-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 @media (pointer: coarse) { .wrapped-btn { width: 44px; height: 44px; } }
+
+.wrapped-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.wrapped-launch { max-width: 1100px; }
+.wrapped-launch > :not(.wrapped-gallery):not(.wrapped-gallery-title) { max-width: 560px; }
+.wrapped-gallery-title { margin: 12px 0 0; font-size: 18px; }
+.wrapped-gallery-title span { display: block; font-size: 14px; font-weight: 400; opacity: .75; }
+.wrapped-gallery { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(140px, 42vw), 1fr)); }
+.wrapped-tile { display: grid; gap: 6px; min-width: 0; }
+.wrapped-tile button { padding: 0; border: 0; border-radius: 10px; overflow: hidden; cursor: pointer; background: none; }
+.wrapped-tile button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.wrapped-tile canvas { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; }
+.wrapped-tile label, .wrapped-tile-note { font-size: 13px; display: flex; align-items: center; gap: 6px; opacity: .85; min-height: 28px; }
+@media (pointer: coarse) { .wrapped-tile label { min-height: 44px; } .wrapped-tile input { width: 22px; height: 22px; } }
+.wrapped-replay {
+  position: absolute; z-index: 3; left: 50%; bottom: calc(48px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  padding: 12px 22px; min-height: 44px; border-radius: 999px; border: 0; font: 700 16px/1 Inter, sans-serif;
+  background: #fff; color: #111; cursor: pointer;
+}
+.wrapped-replay:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }

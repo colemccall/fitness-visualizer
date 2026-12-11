@@ -79,9 +79,9 @@ test('anthem route clusters by start/end and ±10% distance', () => {
   const a = M.anthemRoute(acts);
   assert.equal(a.count, 3); assert.equal(a.distanceM, 5000);
   assert.equal(M.anthemRoute(acts.slice(3)), null);
-  const m = M.map(acts); assert.equal(m.routes.length, 5); assert.ok(m.show); assert.equal(m.focus.length, 5);
+  const m = M.map(acts); assert.equal(m.routes.length, 5); assert.ok(m.show); assert.equal(m.focus.length, 4);   // the 39.2° route starts 11 km away
   const trip = { type: 'Run', polyline: line(48.85, 2.35, 5000) };   // one run in Paris
-  assert.equal(M.focusRoutes([...m.routes, trip]).length, 5);
+  assert.equal(M.focusRoutes([...m.routes, trip]).length, 4);
 });
 
 test('peaks: fastest run needs ≥3 km, everests', () => {
@@ -121,14 +121,16 @@ test('progress: pace improvement, HR banding, and consistency fallback', () => {
 
 test('personas: first matching rule wins, fallback always matches', () => {
   const base = { count: 50, perWeek: 2, kmPerWeek: 10, hoursPerWeek: 3, weeksActiveShare: 0.7, streak: 3, typesUsed: 1,
-    topShare: 0.9, dawnShare: 0.1, nightShare: 0.1, weekendShare: 0.3, uniqueAreas: 1 };
+    topShare: 0.9, dawnShare: 0.1, nightShare: 0.1, weekendShare: 0.3, uniqueAreas: 1, longestHours: 1, secondHalfRatio: 1 };
   assert.equal(pickPersona(base).id, 'steady-eddie');
   assert.equal(pickPersona({ ...base, streak: 20, dawnShare: 0.9 }).id, 'streak-keeper');
   assert.equal(pickPersona({ ...base, dawnShare: 0.5 }).id, 'dawn-patroller');
   assert.equal(pickPersona({ ...base, kmPerWeek: 50 }).id, 'mileage-monk');
   assert.equal(pickPersona({ ...base, weekendShare: 0.6 }).id, 'weekend-warrior');
   assert.equal(pickPersona({ ...base, typesUsed: 4 }).id, 'all-rounder');
-  assert.ok(PERSONAS.length >= 6 && PERSONAS.length <= 8);
+  assert.equal(pickPersona({ ...base, secondHalfRatio: 2 }).id, 'comeback-kid');
+  assert.equal(pickPersona({ ...base, longestHours: 4, hoursPerWeek: 5 }).id, 'long-hauler');
+  assert.ok(PERSONAS.length >= 6 && PERSONAS.length <= 10);
 });
 
 test('deck: thin data hides persona, copy never shows a zero', () => {
@@ -150,7 +152,8 @@ test('deck: full year produces all 10 cards and top-5 summary', () => {
   }
   const deck = M.wrappedDeck(acts, 2025, new Date(2026, 0, 2));
   const cards = cardCopy(deck, 'metric');
-  assert.deepEqual(cards.map(c => c.key), ['intro', 'distance', 'time', 'mix', 'map', 'peaks', 'habits', 'progress', 'persona', 'summary']);
+  const keys = cards.map(c => c.key);
+  assert.deepEqual(keys, ['intro', 'distance', 'time', 'months', 'bigDays', 'mix', 'dive-Run', 'dive-Ride', 'map', 'anthem', 'peaks', 'habits', 'firsts', 'progress', 'persona', 'summary']);
   assert.equal(summaryLines(deck).length, 5);
   assert.match(cards.find(c => c.key === 'distance').lines[0], /^You went from /); // rides carry most of the distance, so no sport verb
 });

@@ -56,7 +56,14 @@ Code, the plan store and Apple health parsing stay as they are, so beta users ke
 
 ## Fitness Wrapped (beta, `#/wrapped/<year>`)
 
-Annual story recap. `analysis/wrapped/`: `adapter.js` (model v2 → flat `{id,source,type,start,durationSec,…,polyline}`,
+Annual story recap, up to 18 cards in story order (`copy.js ORDER`; `DROP_FIRST` trims a very full year). v2 added
+`details.js`: year-over-year (same dates while the year is in progress; big jumps read "7×"), months, biggest day/week,
+per-sport cards (≥10 activities), personal bests (`plausibleEfforts` rejects GPS glitches: a window faster than 1.5× its own
+activity's average, runs >6.5 m/s, the 400 m effort; walking-pace "runs" never count as a best), Apple steps/rings/resting HR/
+energy, Strava weather/gear, firsts, explorer areas. The launcher shows a gallery (start anywhere, leave cards out, saved in
+localStorage `wrapped-hidden`) and "Save all" (ZIP via vendored JSZip). Maps frame the densest neighbourhood (`focusRoutes`,
+8 km around the start with most neighbours), or small multiples when the year is spread over several places.
+`analysis/wrapped/`: `adapter.js` (model v2 → flat `{id,source,type,start,durationSec,…,polyline}`,
 adds a Strength type from sub_type, 300 m privacy trim), `metrics.js` (one pure fn per card, each returns `{show}`; hidden
 cards are skipped, so no zero or unflattering stat ever renders), `personas.js` (all persona rules, first match wins),
 `copy.js` (words + card colours; colours are AA-tested in the unit tests), `comparisons.js` (city pairs). Every card is one

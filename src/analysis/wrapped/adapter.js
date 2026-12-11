@@ -32,6 +32,12 @@ export function toWrapped(act, points = null) {
     elevGainM: act.elevation_gain_m || 0,
     avgHR: act.avg_heart_rate || null,
     polyline: poly.length >= 2 ? poly : null,
+    // Extras for the detail cards (all nullable).
+    name: act.name || '',
+    subType: act.sub_type || act.type || null,
+    kcal: act.calories_kcal || null,
+    tempC: Number.isFinite(act.weather?.temp_c) ? act.weather.temp_c : null,
+    gear: act.gear || null,
   };
 }
 

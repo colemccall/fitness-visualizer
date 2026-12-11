@@ -21,19 +21,21 @@ export const CITY_PAIRS = [
  * Picks the pair whose multiple of the distance lands closest, preferring small counts.
  * @returns {{a,b,pairKm,times,roundTrip:boolean,error:number}|null}
  */
-export function closestCityPair(km) {
+export function closestCityPair(km, { prefer = null } = {}) {
   if (!(km >= 5)) return null;
   let best = null;
   for (const [a, b, pairKm] of CITY_PAIRS) {
+    // A pair from the user's own city reads better: other pairs pay a small penalty.
+    const bias = prefer && a !== prefer && b !== prefer ? 0.06 : 0;
     for (const roundTrip of [false, true]) {
       const unit = roundTrip ? pairKm * 2 : pairKm;
       const times = Math.max(1, Math.round(km / unit));
       if (times > 10) continue;
-      const error = Math.abs(km - unit * times) / km + (times - 1) * 0.01;
+      const error = Math.abs(km - unit * times) / km + (times - 1) * 0.01 + bias;
       if (!best || error < best.error) best = { a, b, pairKm, times, roundTrip, error };
     }
   }
-  return best && best.error < 0.35 ? best : null;
+  return best && best.error < 0.4 ? best : null;
 }
 
 export function timeComparison(hours) {
