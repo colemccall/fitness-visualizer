@@ -11,7 +11,7 @@
  *   - A bare activities.csv file (no GPX route data)
  *
  * Routes: `.gpx`, `.gpx.gz`, `.fit` and `.fit.gz` entries all load (FIT via
- * parsers/fit.js); TCX is not decoded.
+ * parsers/fit.js); `.tcx` / `.tcx.gz` via parsers/tcx.js.
  *
  * Output conforms to the normalized Activity model (see parsers/model.js).
  */
@@ -19,6 +19,7 @@
 import { sniffKind, describeFile } from './sniff.js';
 import { parseGPX, computeDistance, computeElevationGain, readText, loadGpxEntry, gunzipToBytes } from './gpx.js';
 import { parseFit } from './fit.js';
+import { loadTcxEntry } from './tcx.js';
 import { createActivity, humanize } from './model.js';
 
 // ── Activity type mapping from Strava sport type strings ──────────────────────
@@ -249,6 +250,10 @@ export async function parse(file, onProgress = () => {}) {
           // Attach a lazy-loader — called by the heatmap/route code.
           // loadGpxEntry gunzips .gpx.gz entries.
           activity._gpxLoader = () => loadGpxEntry(gpxEntry);
+        } else if (gpxEntry && /\.tcx(\.gz)?$/i.test(gpxEntry.name)) {
+          activity.has_route = true;
+          activity.gpx_file = gpxEntry.name;
+          activity._gpxLoader = () => loadTcxEntry(gpxEntry);
         }
       }
 

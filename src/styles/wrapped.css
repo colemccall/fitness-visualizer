@@ -1,0 +1,46 @@
+/* Fitness Wrapped: launcher (themed like the rest of the app) + full-screen player. */
+.wrapped-launch { max-width: 560px; margin: 0 auto; padding: 48px 20px; display: grid; gap: 18px; }
+.wrapped-kicker { margin: 0; font: 700 13px/1 var(--font-num, Inter, sans-serif); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.wrapped-title { margin: 0; font: 900 clamp(34px, 8vw, 56px)/1.02 var(--font-display, Inter, sans-serif); }
+.wrapped-sub { margin: 0; opacity: .8; }
+.wrapped-controls { display: grid; gap: 12px; }
+.wrapped-field { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.wrapped-field select { font: inherit; padding: 8px 10px; border-radius: 10px; background: var(--card); color: inherit; border: 1px solid currentColor; }
+.wrapped-check { display: flex; align-items: center; gap: 10px; }
+.wrapped-check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.wrapped-play { justify-self: start; font-size: 17px; padding: 14px 22px; }
+.wrapped-status { min-height: 1.4em; margin: 0; opacity: .8; }
+@media (pointer: coarse) { .wrapped-field select { font-size: 16px; min-height: 44px; } }
+
+body.wrapped-open { overflow: hidden; }
+.wrapped-player {
+  position: fixed; inset: 0; z-index: 5000; background: #000;
+  display: flex; align-items: center; justify-content: center;
+  height: 100vh; height: 100dvh;
+}
+.wrapped-stage {
+  position: relative; aspect-ratio: 9 / 16;
+  height: min(100vh, 177.78vw); height: min(100dvh, 177.78vw);
+  max-width: 100vw; overflow: hidden; border-radius: 14px;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+@media (max-width: 600px) { .wrapped-stage { border-radius: 0; } }
+.wrapped-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.wrapped-tap { position: absolute; inset: 0; z-index: 1; cursor: pointer; }
+.wrapped-bars {
+  position: absolute; z-index: 2; left: 10px; right: 10px;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  display: flex; gap: 4px; pointer-events: none;
+}
+.wrapped-bar { flex: 1; height: 4px; border-radius: 2px; background: rgba(255,255,255,.35); overflow: hidden; box-shadow: 0 0 2px rgba(0,0,0,.5); }
+.wrapped-bar i { display: block; height: 100%; width: 0; background: #fff; }
+.wrapped-actions {
+  position: absolute; z-index: 3; right: 10px; top: calc(24px + env(safe-area-inset-top, 0px));
+  display: flex; gap: 8px;
+}
+.wrapped-btn {
+  width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: rgba(0,0,0,.55); color: #fff; cursor: pointer;
+}
+.wrapped-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (pointer: coarse) { .wrapped-btn { width: 44px; height: 44px; } }

@@ -9,7 +9,7 @@
 import { safeStorage } from './lib/util.js';
 
 const KEY = 'fitness-beta';
-export const BETA_VIEWS = new Set(['plan', 'charts']);
+export const BETA_VIEWS = new Set(['plan', 'charts', 'wrapped']);
 
 /** Read ?beta=1 / ?beta=0 from the URL once at boot and remember it. */
 export function initBeta(search = (typeof location !== 'undefined' ? location.search : '')) {

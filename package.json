@@ -7,7 +7,8 @@
     "test": "node --test tests/",
     "e2e": "node e2e/smoke.mjs",
     "serve": "node e2e/server.mjs",
-    "contrast": "node scripts/check-contrast.mjs"
+    "contrast": "node scripts/check-contrast.mjs",
+    "stress:apple": "node scripts/apple-stress.mjs"
   },
   "devDependencies": {
     "jsdom": "^24.1.0",

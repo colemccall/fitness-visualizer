@@ -272,6 +272,18 @@ test('health: dietary energy and macros per day', async () => {
   assert.deepEqual(health.dietary_by_day, { '2026-04-03': { kcal: 1200, protein: 80, carbs: 120, fat: 40 } });
 });
 
+test('health: daily steps, active energy and resting HR for Wrapped', async () => {
+  const t = h => `2026-05-04 ${h}:00:00 -0400`;
+  const xml = healthXml([
+    rec('StepCount', 'iPhone', 'count', t('08'), 3000), rec('StepCount', 'iPhone', 'count', t('12'), 4000),
+    rec('StepCount', 'Watch', 'count', t('08'), 6500),             // second writer, smaller day total: iPhone's 7000 wins
+    rec('ActiveEnergyBurned', 'Watch', 'Cal', t('09'), 250), rec('ActiveEnergyBurned', 'Watch', 'kJ', t('10'), 418.4),
+    rec('RestingHeartRate', 'Watch', 'count/min', t('07'), 52), rec('RestingHeartRate', 'Watch', 'count/min', t('19'), 56),
+  ]);
+  const { health } = await parseAppleExport(await zipOf(xml));
+  assert.deepEqual(health.daily_by_day, { '2026-05-04': { steps: 7000, active_kcal: 350, resting_hr: 54 } });
+});
+
 test('health: records straddling chunk boundaries are neither lost nor double counted', async () => {
   // Several hundred KB of noise puts many records across decompression chunk edges.
   const records = Array.from({ length: 400 }, (_, i) => rec('BasalEnergyBurned', 'Watch', 'Cal', `2026-04-${String(1 + (i % 20)).padStart(2, '0')} ${String(i % 24).padStart(2, '0')}:00:00 -0400`, 1));

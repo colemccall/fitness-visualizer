@@ -40,6 +40,7 @@ import { renderFeed, resetFeedPaging } from './views/feed.js';
 import { renderActivity, destroyActivity, setActivityHandlers } from './views/activity.js';
 import { renderAwards } from './views/awards.js';
 import { renderProfile } from './views/profile.js';
+import { renderWrapped } from './views/wrapped.js';
 import { renderPlan } from './views/plan.js';
 import { renderExplore } from './views/explore.js';
 import { initSearch, syncSearchInput, setSearchOpen, isSearchOpen } from './views/search.js';
@@ -53,8 +54,8 @@ import {
 // VIEW REGISTRY + ROUTING
 // ═════════════════════════════════════════════════════════════════════════════
 
-const VIEW_ICON = { today: 'today', feed: 'feed', map: 'map', awards: 'awards', charts: 'charts', profile: 'profile', plan: 'plan', photos: 'photos' };
-const KNOWN_VIEWS = new Set(['today', 'feed', 'activity', 'map', 'awards', 'profile', 'plan', 'charts', 'photos', 'explore']);
+const VIEW_ICON = { today: 'today', feed: 'feed', map: 'map', awards: 'awards', charts: 'charts', profile: 'profile', plan: 'plan', photos: 'photos', wrapped: 'star' };
+const KNOWN_VIEWS = new Set(['today', 'feed', 'activity', 'map', 'awards', 'profile', 'plan', 'charts', 'photos', 'explore', 'wrapped']);
 /** Views whose content follows the shared filters; their URL carries the query. */
 const FILTERING_VIEWS = new Set(['feed', 'explore', 'map', 'charts']);
 
@@ -68,6 +69,7 @@ const renderers = {
   explore: renderExplore,
   charts: renderStatsView,
   photos: renderPhotosView,
+  wrapped: () => renderWrapped(currentParam),
 };
 
 let currentView = null;
@@ -134,7 +136,7 @@ async function showView(view, param = null) {
   // Render (the view must be visible first: Leaflet and D3 measure their container)
   try {
     if (view === 'activity') await renderActivity(param);
-    else if (renderers[view] && (dirty.has(view) || view === 'map')) { dirty.delete(view); await renderers[view](); }
+    else if (renderers[view] && (dirty.has(view) || view === 'map' || view === 'wrapped')) { dirty.delete(view); await renderers[view](); }
   } catch (e) {
     console.error(`Rendering "${view}" failed`, e);
     showToast('Something went wrong drawing this view. Check the console for details.', { error: true });

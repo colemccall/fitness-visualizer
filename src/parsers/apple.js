@@ -87,7 +87,7 @@ function toKcal(value, unit) {
 // Only the record types the planner needs. ActiveEnergyBurned is deliberately absent:
 // the ActivitySummary's Move value is Apple's own per-day total, whereas summing raw
 // records double counts when an iPhone and a Watch both write them.
-const HEALTH_RECORD_RE = /<Record type="HKQuantityTypeIdentifier(BasalEnergyBurned|BodyMass|Height|DietaryEnergyConsumed|DietaryProtein|DietaryCarbohydrates|DietaryFatTotal)"([^>]*)>/g;
+const HEALTH_RECORD_RE = /<Record type="HKQuantityTypeIdentifier(BasalEnergyBurned|ActiveEnergyBurned|StepCount|RestingHeartRate|BodyMass|Height|DietaryEnergyConsumed|DietaryProtein|DietaryCarbohydrates|DietaryFatTotal)"([^>]*)>/g;
 
 const attrIn = (s, name) => {
   const i = s.indexOf(name + '="');
@@ -109,6 +109,7 @@ const toGrams = (v, u) => { const x = (u || 'g').toLowerCase(); return x === 'mg
  */
 function createHealthCollector() {
   const basal = {}, dietary = {}, weights = [], heights = [];
+  const steps = {}, active = {}, resting = {};   // daily activity for Wrapped
   let me = null;
 
   const bump = (store, src, day, field, v) => {
@@ -138,6 +139,9 @@ function createHealthCollector() {
       case 'DietaryProtein': bump(dietary, src, day, 'protein', toGrams(value, unit)); break;
       case 'DietaryCarbohydrates': bump(dietary, src, day, 'carbs', toGrams(value, unit)); break;
       case 'DietaryFatTotal': bump(dietary, src, day, 'fat', toGrams(value, unit)); break;
+      case 'StepCount': bump(steps, src, day, 'kcal', value); break;          // 'kcal' slot = the day's sum
+      case 'ActiveEnergyBurned': bump(active, src, day, 'kcal', toKcal(value, unit)); break;
+      case 'RestingHeartRate': { const r = resting[day] || (resting[day] = { sum: 0, n: 0 }); r.sum += value; r.n++; break; }
       case 'BodyMass': { const kg = toKg(value, unit); if (kg > 20 && kg < 400) weights.push({ date: day, kg: Math.round(kg * 100) / 100, source: src }); break; }
       case 'Height': { const cm = toCm(value, unit); if (cm > 80 && cm < 250) heights.push({ date: day, cm: Math.round(cm * 10) / 10 }); break; }
       default: break;
@@ -168,9 +172,20 @@ function createHealthCollector() {
         .map(([d, v]) => [d, { kcal: Math.round(v.kcal), protein: Math.round(v.protein), carbs: Math.round(v.carbs), fat: Math.round(v.fat) }])),
       weights,
       height_cm: heights.length ? heights[heights.length - 1].cm : null,
+      daily_by_day: dailyActivity(bestPerDay(steps), bestPerDay(active), resting),
     };
   };
   return { onMe, onRecord, finish };
+}
+
+/** Merge per-day steps / active kcal / mean resting HR into one map keyed by local day. */
+export function dailyActivity(stepDays, activeDays, restingDays) {
+  const out = {};
+  const at = d => out[d] || (out[d] = { steps: null, active_kcal: null, resting_hr: null });
+  for (const [d, v] of Object.entries(stepDays)) if (v.kcal > 0) at(d).steps = Math.round(v.kcal);
+  for (const [d, v] of Object.entries(activeDays)) if (v.kcal > 0) at(d).active_kcal = Math.round(v.kcal);
+  for (const [d, v] of Object.entries(restingDays)) if (v.n) at(d).resting_hr = Math.round(v.sum / v.n);
+  return out;
 }
 
 // ── Streaming extraction ──────────────────────────────────────────────────────
@@ -547,7 +562,7 @@ export async function parseAppleExport(file, onProgress = () => {}) {
   let summaries = [];
   const collector = createHealthCollector();
   const sinks = { onRecord: collector.onRecord, onMe: Object.assign(collector.onMe, { done: false }) };
-  const emptyHealth = () => ({ me: null, basal_by_day: {}, dietary_by_day: {}, weights: [], height_cm: null });
+  const emptyHealth = () => ({ me: null, basal_by_day: {}, dietary_by_day: {}, weights: [], height_cm: null, daily_by_day: {} });
 
   onProgress(5, 'Reading Apple Health export…');
 

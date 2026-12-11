@@ -54,6 +54,17 @@ entries carry `beta: true` in `src/core/modes.js`, and everything reads the nav 
 sends a beta view's deep link to the landing page (Stats → Profile). Hybrid nav without beta: Today, Feed, Map, Profile, Photos.
 Code, the plan store and Apple health parsing stay as they are, so beta users keep their data. To publish a feature, drop its `beta: true`.
 
+## Fitness Wrapped (beta, `#/wrapped/<year>`)
+
+Annual story recap. `analysis/wrapped/`: `adapter.js` (model v2 → flat `{id,source,type,start,durationSec,…,polyline}`,
+adds a Strength type from sub_type, 300 m privacy trim), `metrics.js` (one pure fn per card, each returns `{show}`; hidden
+cards are skipped, so no zero or unflattering stat ever renders), `personas.js` (all persona rules, first match wins),
+`copy.js` (words + card colours; colours are AA-tested in the unit tests), `comparisons.js` (city pairs). Every card is one
+canvas `draw(g, t)` at 1080×1920 (`components/wrapped-cards.js`): the player animates t, the PNG export draws t=1 offscreen.
+Maps there are projected polylines with no tiles, so exports never hit tile CORS. Dedup stays the app's own (not the 2-min rule
+in the original brief). Persona needs ≥20 activities; consistency shows only at ≥50% of weeks; the sport verb ("You ran…") only
+when that sport is ≥70% of the distance. `npm run stress:apple gen|parse` checks Apple streaming on a synthetic 200 MB export.
+
 ## Upload: file type comes from content
 
 `src/parsers/sniff.js sniffKind()` reads the first bytes (ZIP magic `PK`, `<?xml`/`<gpx`, CSV) and both parsers use it. The extension
