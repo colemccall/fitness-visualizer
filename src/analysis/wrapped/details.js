@@ -122,7 +122,8 @@ export function bests(yearBests = [], priorBests = []) {
   yearBests = yearBests.filter(braggable);
   const prior = new Map(priorBests.map(e => [e.key, e]));
   const list = yearBests.map(e => ({ ...e, pr: !prior.has(e.key) ? 'first' : e.time_s < prior.get(e.key).time_s ? 'pr' : null,
-    beatBy: prior.has(e.key) ? prior.get(e.key).time_s - e.time_s : null }));
+    beatBy: prior.has(e.key) ? prior.get(e.key).time_s - e.time_s : null,
+    allTime: prior.has(e.key) ? { time_s: prior.get(e.key).time_s, date: prior.get(e.key).date || null } : null }));
   const prs = list.filter(e => e.pr === 'pr');
   // The card's list leads with what's new: all-time bests, then first-ever efforts, then the rest.
   const rank = e => (e.pr === 'pr' ? 0 : e.pr === 'first' && priorBests.length ? 1 : 2);

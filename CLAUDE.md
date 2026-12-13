@@ -69,7 +69,10 @@ same Mercator projection. **Routines** (`tops.js routines`) replace raw repeat r
 into around the block (<350 m reach), neighbourhood (<900 m), or by destination (farthest point, 600 m clusters; another town →
 "Over to Cincinnati"). Places and sports lists go to 10 (compact rows when >5). Also Top 10 lists of months, biggest days,
 longest workouts and best efforts (`tops.js topDays/topWorkouts/topMonths`, bests from `details.js`); the months and big-day hero
-cards step aside when their list shows. Deck cap is 20. Lines that read as a dig ("4 of 12 months", "22% of the year") are suppressed.
+cards step aside when their list shows. **Personal bests** list shows each effort against the all-time best (`bests()` adds
+`allTime`/`beatBy`). **Records** (`tops.js sportRecords`, keys `rec-0`/`rec-1`): for the top 2 sports done ≥10 times, longest
+distance, most time, fastest pace/speed (≥ half the usual distance; walk/hike faster than 12:04/mi is ignored), biggest climb, biggest
+week, each against every earlier year ("All-time record, beat X" / "record X (2024)"). Deck cap is 22. Lines that read as a dig ("4 of 12 months", "22% of the year") are suppressed.
 
 Place names come from an **offline gazetteer**, `vendor/geo/cities.txt` (GeoNames towns ≥15k people, CC BY 4.0, ~800 KB,
 fetched only when Wrapped opens; rebuild with `scripts/build-gazetteer.mjs`). Nearest town within 30 km, else unnamed; no

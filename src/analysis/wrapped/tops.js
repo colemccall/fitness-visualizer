@@ -199,3 +199,61 @@ export function topMonths(acts, n = 10) {
   const items = m.filter(b => b.count > 0).sort((a, b) => b.sec - a.sec).slice(0, n).map(b => ({ ...b, days: b.days.size }));
   return { show: items.length >= 4, items };
 }
+
+// ── Records for the sports you do often ──────────────────────────────────────
+const DIST_SPORTS = new Set(['Run', 'Ride', 'Walk', 'Hike', 'Swim']);
+const PACE_FLOOR = { Walk: 0.45, Hike: 0.45, Run: 0.17, Swim: 0.5 };   // s/m: 12:04/mi, 4:34/mi, 50 s/100 m
+const mondayKey = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return dk(x); };
+const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
+
+/** One sport's records over a set of activities: {kind → {value, date, act}}. Higher is better except pace. */
+function recordsOf(xs, type) {
+  const out = {};
+  const best = (kind, val, a, lower = false) => {
+    if (!(val > 0) || !Number.isFinite(val)) return;
+    const cur = out[kind];
+    if (!cur || (lower ? val < cur.value : val > cur.value)) out[kind] = { kind, value: val, date: a.start };
+  };
+  const distSport = DIST_SPORTS.has(type);
+  // Pace only over a real outing (half the usual distance, ≥1 km), so a 200 m GPS blip can't win.
+  const minPaceDist = Math.max(1000, 0.5 * median(xs.filter(a => a.distanceM > 0).map(a => a.distanceM)));
+  const weeks = new Map();
+  for (const a of xs) {
+    if (distSport) best('distance', a.distanceM, a);
+    best('time', a.durationSec, a);
+    if (distSport && a.distanceM >= minPaceDist && a.durationSec > 0) {
+      const pace = a.durationSec / a.distanceM;
+      if (type === 'Ride') { if (a.distanceM / a.durationSec <= 20) best('speed', a.distanceM / a.durationSec, a); }
+      // Faster than these is a run logged as a walk, or GPS noise, not a record.
+      else if (pace >= (PACE_FLOOR[type] ?? 0)) best('pace', pace, a, true);
+    }
+    if (a.elevGainM >= 30) best('climb', a.elevGainM, a);
+    const wk = mondayKey(a.start), w = weeks.get(wk) || { start: new Date(`${wk}T12:00:00`), distM: 0, sec: 0 };
+    w.distM += a.distanceM; w.sec += a.durationSec; weeks.set(wk, w);
+  }
+  for (const w of weeks.values()) best('week', distSport ? w.distM : w.sec, { start: w.start });
+  return out;
+}
+
+/**
+ * Records for each sport done ≥ `min` times this year (top `max` by count), each compared with every
+ * earlier year: isRecord = all-time record set this year; first = no earlier history for this sport.
+ * Rows: longest (distance), longest (time), fastest pace/speed, biggest climb, biggest week.
+ */
+export function sportRecords(acts, all = [], year, { min = 10, max = 2 } = {}) {
+  const by = new Map();
+  for (const a of acts) { const k = sportName(a); if (k === 'Other') continue; by.set(k, [...(by.get(k) || []), a]); }
+  const earlier = all.filter(a => !a.merged_into && a.start.getFullYear() < year);
+  return [...by.entries()].filter(([, xs]) => xs.length >= min).sort((x, y) => y[1].length - x[1].length).slice(0, max).map(([name, xs]) => {
+    const type = xs[0].type;
+    const prevXs = earlier.filter(a => sportName(a) === name);
+    const now = recordsOf(xs, type), prev = prevXs.length >= 3 ? recordsOf(prevXs, type) : {};
+    const order = ['distance', 'pace', 'speed', 'time', 'climb', 'week'];
+    const rows = order.filter(k => now[k]).map(k => {
+      const p = prev[k], lower = k === 'pace';
+      const isRecord = !!p && (lower ? now[k].value < p.value : now[k].value > p.value);
+      return { ...now[k], prior: p ? { value: p.value, year: p.date.getFullYear() } : null, isRecord };
+    });
+    return { name, type, count: xs.length, hasHistory: prevXs.length >= 3, rows, records: rows.filter(r => r.isRecord).length };
+  }).filter(s => s.rows.length >= 3);
+}

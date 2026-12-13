@@ -76,3 +76,16 @@ test('topDays, topWorkouts, topMonths rank by time and hide when thin', () => {
   const m = T.topMonths(acts); assert.equal(m.items.length, 10); assert.equal(m.items[0].month, 11);
   assert.equal(T.topDays(acts.slice(0, 3)).show, false);
 });
+
+test('sportRecords: records for frequent sports, compared with earlier years', () => {
+  const mk = (y, i, distanceM, durationSec, elevGainM = 0) => w(new Date(y, i % 12, 1 + (i % 27)), 'Walk', distanceM, durationSec, { elevGainM });
+  const prev = [...Array(5)].map((_, i) => mk(2024, i, 4000, 3000, 50));
+  const cur = [...Array(12)].map((_, i) => mk(2025, i, 3000 + i * 100, 2400, 20)).concat([mk(2025, 3, 6000, 4000, 80)]);
+  const [r] = T.sportRecords(cur, [...prev, ...cur], 2025);
+  assert.equal(r.name, 'Walk'); assert.equal(r.count, 13);
+  const row = k => r.rows.find(x => x.kind === k);
+  assert.equal(row('distance').value, 6000); assert.equal(row('distance').isRecord, true); assert.equal(row('distance').prior.value, 4000);
+  assert.equal(row('climb').isRecord, true);
+  assert.ok(row('pace').value < 0.75 && row('pace').isRecord);   // 2400 s over 4100 m beats 3000 s / 4000 m
+  assert.equal(T.sportRecords(cur.slice(0, 5), cur, 2025).length, 0);  // fewer than 10 → no card
+});

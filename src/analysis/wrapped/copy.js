@@ -23,6 +23,7 @@ export function units(u) {
   };
 }
 
+const DIST = new Set(['Run', 'Ride', 'Walk', 'Hike', 'Swim']);
 const VERB = { Run: 'ran', Ride: 'rode', Walk: 'walked', Hike: 'hiked', Swim: 'swam', Strength: 'went', Other: 'went' };
 const GERUND = { Run: 'running', Ride: 'riding', Walk: 'walking', Hike: 'hiking', Swim: 'swimming', Strength: 'strength' };
 const NOUN = { Run: 'run', Ride: 'ride', Walk: 'walk', Hike: 'hike', Swim: 'swim', Strength: 'session' };
@@ -42,6 +43,8 @@ export const CARD_COLORS = {
   topWorkouts: { bg: '#023E8A', fg: '#FFFFFF', accent: '#FFB703' },
   topMonths: { bg: '#F4F1E8', fg: '#16130C', accent: '#C2410C' },
   topBests: { bg: '#FFB000', fg: '#1A1205', accent: '#1A1205' },
+  'rec-0': { bg: '#0B3D2E', fg: '#FFFFFF', accent: '#C6F432' },
+  'rec-1': { bg: '#3D0B5C', fg: '#FFFFFF', accent: '#FFD23F' },
   topTimes: { bg: '#7B2CF5', fg: '#FFFFFF', accent: '#F2FF49' },
   habits: { bg: '#7B2CF5', fg: '#FFFFFF', accent: '#F2FF49' },
   months: { bg: '#F4F1E8', fg: '#16130C', accent: '#C2410C' },
@@ -62,11 +65,11 @@ export const CARD_COLORS = {
 
 /** Story order: the hook, the volume, the Top 5s, the moments, growth, who you are. */
 export const ORDER = ['intro', 'distance', 'time', 'topSports', 'dive', 'topPlaces', 'map', 'routines', 'topRoutes', 'topTimes', 'habits',
-  'months', 'topMonths', 'bigDays', 'topDays', 'topWorkouts', 'bests', 'topBests', 'peaks', 'yoy', 'progress', 'persona', 'summary'];
+  'months', 'topMonths', 'bigDays', 'topDays', 'topWorkouts', 'bests', 'topBests', 'rec', 'peaks', 'yoy', 'progress', 'persona', 'summary'];
 /** When a big year has more than MAX_CARDS, these go first (least essential first). */
 export const DROP_FIRST = ['peaks', 'bigDays', 'months', 'dive', 'time', 'topMonths', 'map'];
-export const MAX_CARDS = 20;
-const slot = key => (key.startsWith('dive-') ? 'dive' : key);
+export const MAX_CARDS = 22;
+const slot = key => (key.startsWith('dive-') ? 'dive' : key.startsWith('rec-') ? 'rec' : key);
 const pct = x => `${Math.round(x * 100)}%`;
 const shortDate = d => (typeof d === 'string' ? new Date(`${d}T12:00:00`) : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const hms = s => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.round(s % 60); return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
@@ -160,7 +163,7 @@ export function cardCopy(deck, unitPref = 'imperial') {
     const top = (prs[0] || list2.find(e => e.key === '5k') || list2[0]);
     const what = e => `${e.label}${e.type === 'Ride' ? ' ride' : ''}`;
     if (prs.length) add('bests', 'You set', n0(prs.length), prs.length === 1 ? 'all-time best' : 'all-time bests', [`Including a ${what(top)} in ${hms(top.time_s)}.`, prs[1] ? `Plus a ${what(prs[1])} in ${hms(prs[1].time_s)}.` : null]);
-    else add('bests', `Your fastest ${what(top)}`, hms(top.time_s), '', [`Best of ${year}.`, list2[1] ? `${what(list2[1])}: ${hms(list2[1].time_s)}.` : null]);
+    else if (list2.length < 2) add('bests', `Your fastest ${what(top)}`, hms(top.time_s), '', [`Best of ${year}.`, list2[1] ? `${what(list2[1])}: ${hms(list2[1].time_s)}.` : null]);
   }
   const day = d => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const sport = x => SPORT_LABEL[x] || x;
@@ -181,12 +184,30 @@ export function cardCopy(deck, unitPref = 'imperial') {
       detail: `${day(w.date)}${w.distM >= 1000 ? ` · ${n1(D(w.distM).value)} ${dshort}` : ''}`, share: w.sec / max })),
       [`Longest: ${hms(it[0].sec)} of ${it[0].sport === 'Other' ? 'working out' : sport(it[0].sport).toLowerCase()}.`]);
   }
-  if (c.bests?.show && c.bests.list.length >= 3) {
+  if (c.bests?.show && c.bests.list.length >= 2) {
     const it = c.bests.list.slice(0, 10), what = e => `${e.label}${e.type === 'Ride' ? ' ride' : ''}`;
+    const yr = d => (d ? new Date(d).getFullYear() : null);
+    const detail = e => e.pr === 'pr' ? `New all-time best · ${hms(e.beatBy)} faster than before`
+      : e.pr === 'first' && c.bests.hasHistory ? 'First one ever'
+        : e.allTime ? `Best of ${year} · all-time ${hms(e.allTime.time_s)}${yr(e.allTime.date) ? ` (${yr(e.allTime.date)})` : ''}` : `Best of ${year}`;
     const prs = it.filter(e => e.pr === 'pr').length;
-    list('topBests', 'Your best efforts', it.map(e => ({ name: `${what(e)} · ${hms(e.time_s)}`, detail: e.pr === 'pr' ? 'All-time best' : e.pr === 'first' ? 'First one ever' : `Best of ${year}` })),
-      [prs ? `${plural(prs, 'all-time best')} on this list.` : `Your fastest of ${year}.`]);
+    list('topBests', 'Your personal bests', it.map(e => ({ name: `${what(e)} · ${hms(e.time_s)}`, detail: detail(e) })),
+      [prs ? `${plural(prs, 'all-time best')} broken this year.` : `Your fastest efforts of ${year}.`]);
   }
+  // Records for the sports you do often: longest, fastest, biggest climb and week, against every earlier year.
+  (c.records || []).forEach((r, idx) => {
+    const noun = r.name === r.type ? (NOUN[r.type] || 'session') : 'session';
+    const val = (k, v) => k === 'distance' || (k === 'week' && DIST.has(r.type)) ? `${n1(D(v).value)} ${dshort}` : k === 'time' ? hms(v) : k === 'week' ? hrs(v)
+      : k === 'pace' ? U.pace(v) : k === 'speed' ? U.speed(v) : `${n0(U.elev(v).value)} ${U.elev(0).unit}`;
+    const what = { distance: `Longest ${noun}`, time: 'Most time out', pace: 'Fastest pace', speed: `Fastest ${noun}`, climb: 'Biggest climb', week: 'Biggest week' };
+    const when = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const rows = r.rows.slice(0, 6).map(x => ({ name: `${what[x.kind]} · ${val(x.kind, x.value)}`,
+      detail: `${x.kind === 'week' ? `Week of ${when(x.date)}` : when(x.date)}${x.isRecord ? ` · All-time record${x.prior ? `, beat ${val(x.kind, x.prior.value)}` : ''}` : x.prior ? ` · record ${val(x.kind, x.prior.value)} (${x.prior.year})` : ''}` }));
+    const label = SPORT_LABEL[r.name] || r.name;
+    out.push({ key: `rec-${idx}`, lead: `Your ${label.toLowerCase()} records`, big: rows[0].name, unit: '', kind: 'list', items: rows, data: r,
+      lines: [r.records ? `${plural(r.records, 'all-time record')} set in ${year}.` : r.hasHistory ? `Your best ${label.toLowerCase()} of ${year}.` : `${plural(r.count, r.name === r.type ? (NOUN[r.type] || 'workout') : 'workout')} this year.`],
+      ...CARD_COLORS[`rec-${idx}`] });
+  });
   if (c.peaks.show && c.peaks.everests >= 0.5) {
     const p = c.peaks;
     add('peaks', 'You climbed', n0(U.elev(p.totalElevM).value), `${U.elev(0).unit} up`, [`That's ${n1(p.everests)} Everest${p.everests >= 1.05 || p.everests < 1 ? 's' : ''}.`,
