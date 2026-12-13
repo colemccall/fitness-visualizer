@@ -171,3 +171,31 @@ export function routines(acts, nearest = null, { block = 350, hood = 900, dest =
   const home = out[0];
   return { show: !!home && home.items.length >= 2 && home.items.reduce((s, i) => s + i.count, 0) >= 6, home, towns: out };
 }
+
+// ── More Top 10s ─────────────────────────────────────────────────────────────
+const dk = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** Biggest days by time moving; each a memory: date, hours, workouts, sports. */
+export function topDays(acts, n = 10) {
+  const by = new Map();
+  for (const a of acts) {
+    const k = dk(a.start);
+    const b = by.get(k) || { key: k, date: new Date(a.start.getFullYear(), a.start.getMonth(), a.start.getDate()), sec: 0, distM: 0, count: 0, types: {} };
+    b.sec += a.durationSec; b.distM += a.distanceM; b.count++; b.types[sportName(a)] = (b.types[sportName(a)] || 0) + a.durationSec; by.set(k, b);
+  }
+  const items = [...by.values()].filter(b => b.sec >= 1800).sort((a, b) => b.sec - a.sec).slice(0, n)
+    .map(b => ({ ...b, top: Object.entries(b.types).sort((x, y) => y[1] - x[1])[0][0] }));
+  return { show: items.length >= 5, items };
+}
+/** Longest single workouts by time. */
+export function topWorkouts(acts, n = 10) {
+  const items = acts.filter(a => a.durationSec >= 1800).sort((a, b) => b.durationSec - a.durationSec).slice(0, n)
+    .map(a => ({ date: a.start, sec: a.durationSec, distM: a.distanceM, sport: sportName(a), type: a.type, name: a.name || null }));
+  return { show: items.length >= 5, items };
+}
+/** Months ranked by time; only months with workouts. */
+export function topMonths(acts, n = 10) {
+  const m = Array.from({ length: 12 }, (_, i) => ({ month: i, sec: 0, count: 0, distM: 0, days: new Set() }));
+  for (const a of acts) { const b = m[a.start.getMonth()]; b.sec += a.durationSec; b.count++; b.distM += a.distanceM; b.days.add(a.start.getDate()); }
+  const items = m.filter(b => b.count > 0).sort((a, b) => b.sec - a.sec).slice(0, n).map(b => ({ ...b, days: b.days.size }));
+  return { show: items.length >= 4, items };
+}

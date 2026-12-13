@@ -30,6 +30,7 @@ import {
   rematchPhotos, rebuildMerge,
 } from './core/data/upload.js';
 import { MODEL } from './core/data/store.js';
+import { startSession } from './core/data/session.js';
 import { icon, BRAND_MARK } from './components/icons.js';
 import { setHeatmapTheme } from './map/heatmap.js';
 import { renderPhotosList } from './photos/list.js';
@@ -119,11 +120,14 @@ async function showView(view, param = null) {
 
   // Active states
   const tab = navTabFor(view);
-  document.querySelectorAll('#nav-tabs .nav-tab').forEach(t => {
+  document.querySelectorAll('#nav-tabs .nav-tab, #nav-tabs .nav-more-item').forEach(t => {
     const on = t.dataset.view === tab;
     if (on) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
     t.classList.toggle('active', on);
   });
+  // On a phone the More tab stands in for whichever overflow view is open.
+  document.getElementById('nav-more')?.classList.toggle('active', !!document.querySelector(`#nav-more-pop [data-view="${tab}"]`));
+  setMorePop(false);
 
   const isPhotos = view === 'photos';
   document.getElementById('photos-screen').classList.toggle('visible', isPhotos);
@@ -167,16 +171,30 @@ on('mode', () => { resetMapDrawing(); resetFeedPaging(); buildChrome(); updatePh
 // CHROME: nav tabs, mode switch, theme, menu
 // ═════════════════════════════════════════════════════════════════════════════
 
+const MOBILE_TABS = 5;
+function setMorePop(open) {
+  const pop = document.getElementById('nav-more-pop'), btn = document.getElementById('nav-more');
+  if (!pop || !btn) return;
+  pop.hidden = !open; btn.setAttribute('aria-expanded', String(!!open));
+}
+
 function buildChrome() {
   const mode = getMode();
   document.body.dataset.mode = mode.id;
   document.getElementById('app-nav').classList.add('visible');
 
   // Tabs (links, so they work with middle-click and keyboard)
-  document.getElementById('nav-tabs').innerHTML = navFor(mode).map(n => `
-    <a class="nav-tab" data-view="${n.view}" href="${hrefFor(n.view)}" ${n.view === 'photos' ? 'id="nav-tab-photos"' : ''}>
+  // Phones show at most five tabs: the first four, then "More" for the rest (CSS hides
+  // .nav-overflow and shows .nav-more under 760px; on wider screens every tab shows).
+  const items = navFor(mode), crowded = items.length > MOBILE_TABS;
+  document.getElementById('nav-tabs').innerHTML = items.map((n, i) => `
+    <a class="nav-tab${crowded && i >= MOBILE_TABS - 1 ? ' nav-overflow' : ''}" data-view="${n.view}" href="${hrefFor(n.view)}" ${n.view === 'photos' ? 'id="nav-tab-photos"' : ''}>
       ${icon(VIEW_ICON[n.view] || 'feed')}<span>${n.label}</span>${n.view === 'photos' ? '<span class="nav-badge" id="nav-photos-badge" hidden></span>' : ''}
-    </a>`).join('');
+    </a>`).join('') + (crowded ? `
+    <button type="button" class="nav-tab nav-more" id="nav-more" aria-haspopup="true" aria-expanded="false" aria-controls="nav-more-pop">${icon('menu')}<span>More</span></button>
+    <div class="nav-more-pop" id="nav-more-pop" hidden>${items.slice(MOBILE_TABS - 1).map(n => `
+      <a class="nav-more-item" data-view="${n.view}" href="${hrefFor(n.view)}">${icon(VIEW_ICON[n.view] || 'feed')}<span>${n.label}</span></a>`).join('')}
+    </div>` : '');
 
   // Mode switch
   document.getElementById('mode-switch').innerHTML = MODE_IDS.map(id => {
@@ -205,6 +223,12 @@ function wireChrome() {
     if (!viewAllowed(currentView, m) && (currentView !== 'charts' || betaHidden('charts'))) navigate(m.landing, null, { replace: true });
     emit('mode');
   });
+
+  document.getElementById('nav-tabs').addEventListener('click', (e) => {
+    if (e.target.closest('#nav-more')) { e.preventDefault(); setMorePop(document.getElementById('nav-more-pop')?.hidden); }
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('#nav-more, #nav-more-pop')) setMorePop(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMorePop(false); });
 
   // Theme: light by default; dark is a choice that sticks.
   document.getElementById('btn-theme-toggle').addEventListener('click', toggleTheme);
@@ -461,8 +485,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.addEventListener('resize', () => { syncNavHeight(); });
   startRouter(onRoute);
 
+  // Data lives for this browser session only: a fresh session (the browser or every tab of the
+  // app was closed) starts by wiping what a previous one stored. A reload keeps it.
+  await startSession();
+
   // Restore a previous visit, or ask for data.
   const restored = await restoreSaved();
+  if (restored && state.routesMissing) {
+    showToast(`${state.routesMissing} routes didn't finish saving before the page reloaded. Add your export again from the ⋯ menu to get them back.`, { duration: 12000 });
+  }
   if (restored) {
     restoreMode(state.has);
     buildChrome();

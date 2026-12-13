@@ -613,10 +613,16 @@ export async function parseAppleExport(file, onProgress = () => {}) {
   // FileReference path is absolute-ish ("/workout-routes/route_….gpx"), so we
   // match on the basename.
   let routesByBase = null;
+  const stats = { workouts: 0, routeRefs: 0, routesFound: 0, gpxInZip: 0, sampleRef: null, sampleGpx: null };
+  // Basenames are compared normalised: an archive re-zipped on a phone can carry NFD
+  // accents or %-escapes that the FileReference in export.xml doesn't.
+  const norm = n => { let x = n.split('/').pop(); try { x = decodeURIComponent(x); } catch { /* keep */ } return x.normalize('NFC').toLowerCase(); };
   if (zip) {
     routesByBase = new Map();
     for (const f of Object.values(zip.files)) {
-      if (!f.dir) routesByBase.set(f.name.split('/').pop().toLowerCase(), f);
+      if (f.dir) continue;
+      routesByBase.set(norm(f.name), f);
+      if (/\.gpx$/i.test(f.name)) { stats.gpxInZip++; stats.sampleGpx ||= f.name; }
     }
   }
 
@@ -625,8 +631,11 @@ export async function parseAppleExport(file, onProgress = () => {}) {
     workoutStrings[i] = null;   // free as we go: matters under iOS Safari's per-tab memory cap
     if (!activity) continue;
 
+    stats.workouts++;
+    if (activity._rawGpxPath) { stats.routeRefs++; stats.sampleRef ||= activity._rawGpxPath; }
     if (routesByBase && activity._rawGpxPath) {
-      const gpxEntry = routesByBase.get(activity._rawGpxPath.split('/').pop().toLowerCase());
+      const gpxEntry = routesByBase.get(norm(activity._rawGpxPath));
+      if (gpxEntry) stats.routesFound++;
       if (gpxEntry) {
         activity.has_route = true;
         activity.gpx_file = gpxEntry.name;
@@ -663,7 +672,7 @@ export async function parseAppleExport(file, onProgress = () => {}) {
   summaries.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
   onProgress(100, `Loaded ${activities.length} Apple Health activities`);
-  return { activities, summaries, health: collector.finish() };
+  return { activities, summaries, health: collector.finish(), stats: { ...stats, zip: !!zip } };
 }
 
 /**

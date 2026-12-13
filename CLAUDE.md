@@ -48,15 +48,16 @@ No auth. Data is stored only in this browser (IndexedDB), never sent anywhere.
 
 ## Beta flag (unpublished features)
 
-**Plan** and the legacy **Stats** view (`charts`) are hidden in the published app. `src/core/beta.js`: `?beta=1` turns
+**Plan** and the legacy **Stats** view (`charts`) are hidden in the published app (Wrapped left beta on 2026-12-13). `src/core/beta.js`: `?beta=1` turns
 beta on and remembers it (localStorage `fitness-beta`), `?beta=0` turns it off; once on, the menu shows a toggle. Nav
 entries carry `beta: true` in `src/core/modes.js`, and everything reads the nav through `navFor(mode)`. `resolveView()` in `app.js`
-sends a beta view's deep link to the landing page (Stats → Profile). Hybrid nav without beta: Today, Feed, Map, Profile, Photos.
+sends a beta view's deep link to the landing page (Stats → Profile). Hybrid nav without beta: Today, Feed, Map, Wrapped, Photos, Profile. Phones show at most 5 tabs: the first four plus
+**More** (`#nav-more` / `#nav-more-pop`, `.nav-overflow` hidden under 760px), so order the nav by importance.
 Code, the plan store and Apple health parsing stay as they are, so beta users keep their data. To publish a feature, drop its `beta: true`.
 
-## Fitness Wrapped (beta, `#/wrapped/<year>`)
+## Fitness Wrapped (`#/wrapped/<year>`)
 
-Annual story recap, ≤15 cards in story order (`copy.js ORDER`; `DROP_FIRST` trims a full year). **v3 (2026-12-11)** reworked it
+Annual story recap, ≤20 cards in story order (`copy.js ORDER`; `DROP_FIRST` trims a full year). **v3 (2026-12-11)** reworked it
 after user feedback ("boring, wrong content, maps squeezed in"): Spotify-style **Top 5 lists** (`analysis/wrapped/tops.js`): top
 sports (Other split by sub-type; generic "Other/Workout" never headlines), top places (town names), top routes ("plays", loop /
 out & back, glyph per row), top times ("Saturday mornings"). Apple steps/rings/heart/energy, Strava weather/gear, explorer and
@@ -66,7 +67,9 @@ over a real basemap, Esri `Canvas/World_Dark_Gray_Base` + `_Reference` labels, c
 `components/wrapped-basemap.js` with `crossOrigin` so PNG export stays untainted; offline it falls back to plain dark with the
 same Mercator projection. **Routines** (`tops.js routines`) replace raw repeat routes when they show: per town, outings group
 into around the block (<350 m reach), neighbourhood (<900 m), or by destination (farthest point, 600 m clusters; another town →
-"Over to Cincinnati"). Places and sports lists go to 10 (compact rows when >5). Lines that read as a dig ("4 of 12 months", "22% of the year") are suppressed.
+"Over to Cincinnati"). Places and sports lists go to 10 (compact rows when >5). Also Top 10 lists of months, biggest days,
+longest workouts and best efforts (`tops.js topDays/topWorkouts/topMonths`, bests from `details.js`); the months and big-day hero
+cards step aside when their list shows. Deck cap is 20. Lines that read as a dig ("4 of 12 months", "22% of the year") are suppressed.
 
 Place names come from an **offline gazetteer**, `vendor/geo/cities.txt` (GeoNames towns ≥15k people, CC BY 4.0, ~800 KB,
 fetched only when Wrapped opens; rebuild with `scripts/build-gazetteer.mjs`). Nearest town within 30 km, else unnamed; no
@@ -256,6 +259,19 @@ only *adds* the store).
 - Dates typed by users are parsed by components (`new Date('2026-03-01')` is UTC midnight and shifts a day west of Greenwich).
 
 ## Data flow & persistence
+
+**Session-only (2026-12-13, user request):** `core/data/session.js startSession()` runs before `restoreSaved()`. A tab marks
+itself in sessionStorage (survives reload, not close); an unmarked tab pings other open app tabs on a BroadcastChannel and, if
+none answers in 250 ms, `clearAll()` wipes IndexedDB. Reload keeps data, a second tab shares it, closing the browser clears it.
+(A browser that restores the session on relaunch also restores sessionStorage, so data comes back in that case.)
+
+**iPhone "loads but no routes" (2026-12-13):** `saveRoutesInBackground()` used to decode *every* route, then save; iPhone Safari
+killed the tab mid-way, the reload restored the workouts (saved first) and zero routes. It now decodes + saves in batches of 8 and
+frees saved points (>150 activities; they reload from IndexedDB). `restoreSaved()` drops `has_route` on routes that never got saved
+and sets `state.routesMissing` (toast: add the export again). The Apple parser returns `stats` (route refs vs found vs GPX in
+ZIP, basenames compared NFC + %-decoded); under half found → an upload error with the details to copy. Verified in iPhone
+emulation on `export-2.zip`: reload 3 s into the save keeps 48 routes and reports 282; a finished save (~20 s desktop) keeps all 330.
+**Still unverified on a physical iPhone.**
 
 `src/core/data/upload.js parseStaged()` → parse each source → **save raw activities to IndexedDB (before merging;
 merging mutates)** → `rebuildMerge()` (`src/core/data/dedup.js`, reversible via `_premerge`) → `emit('data')`.

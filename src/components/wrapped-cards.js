@@ -28,7 +28,7 @@ const BAND = { x: PAD, y: 1420, w: W - 2 * PAD, h: 360 };
 
 const TITLES = {
   intro: 'Your year', distance: 'Distance', time: 'Time', topSports: 'Top sports', topPlaces: 'Top places', map: 'Home turf',
-  topRoutes: 'On repeat', routines: 'Routines', topTimes: 'Top times', habits: 'Habits', months: 'Your month', bigDays: 'Biggest day', bests: 'Personal bests',
+  topRoutes: 'On repeat', routines: 'Routines', topDays: 'Biggest days', topWorkouts: 'Longest', topMonths: 'Top months', topBests: 'Best efforts', topTimes: 'Top times', habits: 'Habits', months: 'Your month', bigDays: 'Biggest day', bests: 'Personal bests',
   peaks: 'Climbing', yoy: 'Year over year', progress: 'Progress', persona: 'Persona', summary: 'Your Wrapped',
 };
 export const titleFor = key => (key.startsWith('dive-') ? `${SPORT_LABEL[key.slice(5)] || 'Sport'}` : TITLES[key] || '');

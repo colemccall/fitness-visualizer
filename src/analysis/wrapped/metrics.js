@@ -256,6 +256,7 @@ export function wrappedDeck(acts, year, now = new Date(), extras = {}) {
     energy: X.energy(acts, daily, year), weather: X.weather(acts), gear: X.gear(acts),
     firsts: X.firsts(acts, all, year), areas: X.areas(acts),
     topSports: T.topSports(acts, 10), topPlaces: T.topPlaces(acts, nearest, 10), topTimes: T.topTimes(acts), topRoutes: T.topRoutes(acts, nearest), routines: T.routines(acts, nearest),
+    topDays: T.topDays(acts), topWorkouts: T.topWorkouts(acts), topMonths: T.topMonths(acts),
   };
   cards.anthem = { show: !!mapCard.anthem, ...(mapCard.anthem || {}) };
   const top = [];

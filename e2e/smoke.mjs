@@ -93,7 +93,7 @@ const until = async (page, fn, timeout = 8000) => {
 const check = (ok, msg) => { if (!ok) { failures.push(msg); console.log('  FAIL:', msg); } else console.log('  ok:', msg); };
 
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
-const page = await ctx.newPage();
+let page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
@@ -135,8 +135,8 @@ try {
 
   check(await page.evaluate(() => document.body.dataset.mode) === 'hybrid', 'defaults to hybrid mode');
   const tabs = await page.$$eval('#nav-tabs .nav-tab', els => els.map(e => e.dataset.view));
-  check(['today', 'feed', 'map', 'profile', 'photos'].every(v => tabs.includes(v)) && !tabs.includes('plan') && !tabs.includes('charts') && !tabs.includes('wrapped'),
-    `hybrid nav without beta has no Plan/Stats/Wrapped: ${tabs.join(', ')}`);
+  check(['today', 'feed', 'map', 'profile', 'photos'].every(v => tabs.includes(v)) && !tabs.includes('plan') && !tabs.includes('charts') && tabs.includes('wrapped'),
+    `hybrid nav without beta: Wrapped, no Plan/Stats: ${tabs.join(', ')}`);
   check(true, 'Apple ZIP uploaded without a .zip extension still loads');
   await page.evaluate(() => { location.hash = '#/plan'; });
   await page.waitForTimeout(400);
@@ -323,7 +323,7 @@ try {
   await page.evaluate(() => { location.hash = '#/feed'; });
 
   // Wrapped (beta)
-  check((await page.$$eval('#nav-tabs .nav-tab', e => e.map(x => x.dataset.view))).includes('wrapped'), 'beta nav has Wrapped');
+  check((await page.$$eval('#nav-tabs .nav-tab', e => e.map(x => x.dataset.view))).includes('wrapped'), 'nav has Wrapped');
   await page.evaluate(() => { location.hash = '#/wrapped'; });
   await page.waitForSelector('#wrapped-play:not([disabled])', { timeout: 30000 });
   const tilesN = await page.$$eval('.wrapped-tile', t => t.length);
@@ -390,6 +390,42 @@ try {
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(over <= 0, `no horizontal overflow on ${v} at 390px`);
   }
+
+  // Phone nav: four tabs + More; the overflow views live in the More sheet.
+  await page.evaluate(() => { location.hash = '#/today'; });
+  await page.waitForTimeout(400);
+  const visibleTabs = await page.$$eval('#nav-tabs .nav-tab', els => els.filter(e => e.offsetParent !== null).length);
+  check(visibleTabs <= 5, `phone tab bar shows at most 5 tabs (${visibleTabs})`);
+  if (await page.$('#nav-more')) {
+    await page.click('#nav-more');
+    const item = await page.$('#nav-more-pop:not([hidden]) .nav-more-item');
+    check(!!item, 'More opens a sheet of the other views');
+    const target = await item.getAttribute('data-view');
+    await item.click();
+    await page.waitForTimeout(500);
+    check(await page.evaluate(() => location.hash).then(h => h.includes(target)) && await page.$eval('#nav-more', b => b.classList.contains('active')),
+      `More sheet navigates to ${target} and the More tab shows as current`);
+  }
+
+  // A second tab shares the session; a new session (every tab closed) starts empty.
+  const page2 = await ctx.newPage();
+  await page2.goto(page.url());
+  await page2.waitForSelector('#app-nav.visible', { timeout: 15000 });
+  check(await page2.evaluate(() => !document.getElementById('upload-modal-backdrop').classList.contains('visible')), 'a second tab keeps the data while the first is open');
+  await page2.close();
+  const appUrl = page.url();
+  await page.close();
+  const page3 = await ctx.newPage();
+  page3.on('pageerror', e => errors.push(String(e)));
+  await page3.goto(appUrl);
+  await page3.waitForSelector('#upload-modal-backdrop.visible', { timeout: 15000 });
+  check(true, 'closing every tab clears the data: the next visit starts at the upload dialog');
+  page = page3;
+  await page.route(/arcgisonline|tile\.openstreetmap/, r => r.abort());
+  await page.setInputFiles('#file-strava', join(dir, 'strava.zip'));
+  await page.click('#btn-go');
+  await page.waitForSelector('#app-nav.visible', { timeout: 30000 });
+  await page.waitForSelector('#upload-modal-backdrop:not(.visible)', { timeout: 10000 }).catch(() => {});
 
   // Delete
   await page.setViewportSize({ width: 1280, height: 860 });

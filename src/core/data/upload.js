@@ -134,6 +134,16 @@ export async function parseStaged() {
           fresh = fresh.concat(out.activities);
           summaries = (summaries || []).concat(out.summaries);
           health = out.health || health;
+          // Routes referenced but not found is the iPhone failure mode: say so, with details to copy.
+          const st = out.stats;
+          if (st) {
+            state.importStats = st;
+            if (st.routeRefs && st.routesFound < st.routeRefs * 0.5) {
+              errors.push(`apple: loaded ${st.workouts} workouts, but only ${st.routesFound} of ${st.routeRefs} routes were found in the file `
+                + `(${st.zip ? `${st.gpxInZip} GPX files inside` : 'export.xml alone has no routes; choose export.zip'}). `
+                + `Example reference: ${st.sampleRef}; example GPX: ${st.sampleGpx || 'none'}.`);
+            }
+          }
         } else {
           fresh = fresh.concat(await parseStrava(file, onProgress));
         }
@@ -218,6 +228,12 @@ export async function restoreSaved() {
   if (!(await store.hasData())) return false;
   const { activities, summaries, model } = await store.loadAll();
   if (!activities.length && !summaries.length) return false;
+  // A route that never finished saving (tab killed mid-save, the export file long gone) can't be
+  // loaded: don't advertise it, and tell the user once (state.routesMissing).
+  const have = await store.savedRouteIds();
+  let missing = 0;
+  for (const a of activities) if (a.has_route && !have.has(a.id)) { a.has_route = false; a._gpxLoader = null; missing++; }
+  state.routesMissing = missing;
   state.activities = activities;
   state.summaries = summaries;
   state.dataModel = model;
@@ -240,22 +256,30 @@ export function saveRoutesInBackground() {
     try {
       const have = await store.savedRouteIds();
       const todo = state.activities.filter(a => a.has_route && !have.has(a.id));
-      if (todo.length) {
-        await ensureRoutes(todo, { concurrency: 4 });
-        for (let i = 0; i < todo.length; i += 25) {
-          await store.saveRoutes(todo.slice(i, i + 25)
-            .filter(a => a.route_points && a.route_points.length)
-            .map(a => ({ id: a.id, points: a.route_points })));
-          await new Promise(r => setTimeout(r, 0));
+      // Small batches, saved as they go, then freed. Decoding every route first and saving at the
+      // end held ~330 decoded routes in memory at once: iPhone Safari killed the tab, the reload
+      // restored the workouts (already saved) but none of the routes.
+      if (todo.length > 20) showToast(`Saving ${todo.length} routes on this device… keep this page open for a moment.`, { duration: 8000 });
+      for (let i = 0; i < todo.length; i += 8) {
+        const batch = todo.slice(i, i + 8);
+        await ensureRoutes(batch, { concurrency: 2 });
+        const ok = batch.filter(a => a.route_points && a.route_points.length);
+        if (ok.length) await store.saveRoutes(ok.map(a => ({ id: a.id, points: a.route_points })));
+        for (const a of ok) {
+          if (state.activities.length > 150 && !a._keepPoints) { a.route_points = null; a._routePromise = null; }
+          store.attachRouteLoader(a);
         }
+        await new Promise(r => setTimeout(r, 0));
       }
       await store.pruneRoutes(new Set(state.activities.map(a => a.id)));
-      if (todo.length) showToast('Saved in this browser — your data will be here next time.');
+      if (todo.length) showToast(sessionOnlyNote());
     } catch (e) { console.warn('background save failed', e); }
     finally { saving = null; }
   })();
   return saving;
 }
+
+export const sessionOnlyNote = () => 'Saved in this browser until you close it.';
 
 /** "Delete my data": wipe storage and reset everything in memory. */
 export async function deleteAllData() {

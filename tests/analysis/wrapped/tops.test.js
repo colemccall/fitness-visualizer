@@ -66,3 +66,13 @@ test('routines fold many laps into block / neighbourhood / destinations, and nam
   assert.equal(r.show, true); assert.equal(r.home.name, 'Newport');
   assert.deepEqual(r.home.items.map(i => [i.label, i.count]), [['Around the block', 4], ['Around the neighbourhood', 3], ['Over to Cincinnati', 2]]);
 });
+
+test('topDays, topWorkouts, topMonths rank by time and hide when thin', () => {
+  const acts = [...Array(12)].map((_, i) => w(new Date(2025, i, 5, 8), 'Walk', 3000, 1800 + i * 600));
+  acts.push(w(new Date(2025, 11, 5, 18), 'Run', 5000, 3600));   // Dec 5 gets a second workout
+  const d = T.topDays(acts);
+  assert.equal(d.show, true); assert.equal(d.items.length, 10); assert.equal(d.items[0].count, 2); assert.equal(d.items[0].key, '2025-12-05');
+  const wk = T.topWorkouts(acts); assert.equal(wk.items[0].sec, 1800 + 11 * 600);
+  const m = T.topMonths(acts); assert.equal(m.items.length, 10); assert.equal(m.items[0].month, 11);
+  assert.equal(T.topDays(acts.slice(0, 3)).show, false);
+});

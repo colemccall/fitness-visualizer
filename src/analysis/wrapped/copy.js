@@ -38,6 +38,10 @@ export const CARD_COLORS = {
   map: { bg: '#05070D', fg: '#FFFFFF', accent: '#F2FF49' },
   topRoutes: { bg: '#111111', fg: '#FFFFFF', accent: '#FFB000' },
   routines: { bg: '#111111', fg: '#FFFFFF', accent: '#FFB000' },
+  topDays: { bg: '#C1121F', fg: '#FFFFFF', accent: '#FFE66D' },
+  topWorkouts: { bg: '#023E8A', fg: '#FFFFFF', accent: '#FFB703' },
+  topMonths: { bg: '#F4F1E8', fg: '#16130C', accent: '#C2410C' },
+  topBests: { bg: '#FFB000', fg: '#1A1205', accent: '#1A1205' },
   topTimes: { bg: '#7B2CF5', fg: '#FFFFFF', accent: '#F2FF49' },
   habits: { bg: '#7B2CF5', fg: '#FFFFFF', accent: '#F2FF49' },
   months: { bg: '#F4F1E8', fg: '#16130C', accent: '#C2410C' },
@@ -58,10 +62,10 @@ export const CARD_COLORS = {
 
 /** Story order: the hook, the volume, the Top 5s, the moments, growth, who you are. */
 export const ORDER = ['intro', 'distance', 'time', 'topSports', 'dive', 'topPlaces', 'map', 'routines', 'topRoutes', 'topTimes', 'habits',
-  'months', 'bigDays', 'bests', 'peaks', 'yoy', 'progress', 'persona', 'summary'];
+  'months', 'topMonths', 'bigDays', 'topDays', 'topWorkouts', 'bests', 'topBests', 'peaks', 'yoy', 'progress', 'persona', 'summary'];
 /** When a big year has more than MAX_CARDS, these go first (least essential first). */
-export const DROP_FIRST = ['peaks', 'bigDays', 'dive', 'months', 'time', 'map'];
-export const MAX_CARDS = 15;
+export const DROP_FIRST = ['peaks', 'bigDays', 'months', 'dive', 'time', 'topMonths', 'map'];
+export const MAX_CARDS = 20;
 const slot = key => (key.startsWith('dive-') ? 'dive' : key);
 const pct = x => `${Math.round(x * 100)}%`;
 const shortDate = d => (typeof d === 'string' ? new Date(`${d}T12:00:00`) : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -142,11 +146,11 @@ export function cardCopy(deck, unitPref = 'imperial') {
   }
 
   // ── Moments ──
-  if (c.months?.show) {
+  if (c.months?.show && !out.some(x => x.key === 'topMonths') && !(c.topMonths?.show && c.topMonths.items.filter(m => m.sec >= 0.15 * c.topMonths.items[0].sec).length >= 4)) {
     const b = c.months.best;
     add('months', 'Your biggest month was', b.name.toUpperCase(), '', [`${n0(b.sec / 3600)} hours across ${plural(b.count, 'workout')}.`, c.months.activeMonths >= 10 ? `Active in ${c.months.activeMonths} of 12 months.` : null]);
   }
-  if (c.bigDays?.show) {
+  if (c.bigDays?.show && !c.topDays?.show) {
     const d = c.bigDays.day, w = c.bigDays.week, far = d.distM >= 10000;
     add('bigDays', `On ${shortDate(d.key)}, you went all in`, far ? n1(D(d.distM).value) : n1(d.sec / 3600), far ? `${du} in one day` : 'hours in one day',
       [d.count > 1 ? `${d.count} workouts in one day.` : 'Your biggest single day.', w && w.count > 1 ? `Biggest week: ${n1(w.sec / 3600)} hours from ${shortDate(w.key)}.` : null]);
@@ -157,6 +161,31 @@ export function cardCopy(deck, unitPref = 'imperial') {
     const what = e => `${e.label}${e.type === 'Ride' ? ' ride' : ''}`;
     if (prs.length) add('bests', 'You set', n0(prs.length), prs.length === 1 ? 'all-time best' : 'all-time bests', [`Including a ${what(top)} in ${hms(top.time_s)}.`, prs[1] ? `Plus a ${what(prs[1])} in ${hms(prs[1].time_s)}.` : null]);
     else add('bests', `Your fastest ${what(top)}`, hms(top.time_s), '', [`Best of ${year}.`, list2[1] ? `${what(list2[1])}: ${hms(list2[1].time_s)}.` : null]);
+  }
+  const day = d => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const sport = x => SPORT_LABEL[x] || x;
+  if (c.topMonths?.show && c.topMonths.items.filter(m => m.sec >= 0.15 * c.topMonths.items[0].sec).length >= 4) {
+    const max = c.topMonths.items[0].sec, it = c.topMonths.items.filter(m => m.sec >= 0.15 * max);
+    list('topMonths', 'Your top months', it.map(m => ({ name: MONTHS[m.month], detail: `${hrs(m.sec)} · ${plural(m.count, 'workout')} · ${plural(m.days, 'active day')}`, share: m.sec / max })),
+      [`${MONTHS[it[0].month]} led the way.`]);
+  }
+  if (c.topDays?.show) {
+    const it = c.topDays.items, max = it[0].sec;
+    list('topDays', 'Your biggest days', it.map(d => ({ name: day(d.date),
+      detail: `${hrs(d.sec)} · ${d.count > 1 ? plural(d.count, 'workout') : sport(d.top).toLowerCase()}${d.distM >= 1000 ? ` · ${n1(D(d.distM).value)} ${dshort}` : ''}`, share: d.sec / max })),
+      [`${day(it[0].date)}: your biggest day of ${year}.`]);
+  }
+  if (c.topWorkouts?.show) {
+    const it = c.topWorkouts.items, max = it[0].sec;
+    list('topWorkouts', 'Your longest workouts', it.map(w => ({ name: `${w.sport === 'Other' ? 'Workout' : sport(w.sport)} · ${hms(w.sec)}`,
+      detail: `${day(w.date)}${w.distM >= 1000 ? ` · ${n1(D(w.distM).value)} ${dshort}` : ''}`, share: w.sec / max })),
+      [`Longest: ${hms(it[0].sec)} of ${it[0].sport === 'Other' ? 'working out' : sport(it[0].sport).toLowerCase()}.`]);
+  }
+  if (c.bests?.show && c.bests.list.length >= 3) {
+    const it = c.bests.list.slice(0, 10), what = e => `${e.label}${e.type === 'Ride' ? ' ride' : ''}`;
+    const prs = it.filter(e => e.pr === 'pr').length;
+    list('topBests', 'Your best efforts', it.map(e => ({ name: `${what(e)} · ${hms(e.time_s)}`, detail: e.pr === 'pr' ? 'All-time best' : e.pr === 'first' ? 'First one ever' : `Best of ${year}` })),
+      [prs ? `${plural(prs, 'all-time best')} on this list.` : `Your fastest of ${year}.`]);
   }
   if (c.peaks.show && c.peaks.everests >= 0.5) {
     const p = c.peaks;
